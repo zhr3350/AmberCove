@@ -1,0 +1,926 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { PALETTES, TEX, windowMat, bulbMat, lampMat, mat, applySharedEmissives } from './palette.js';
+import { box, cyl, sph, grp, mark, roundedRectShape, polyShape } from './helpers.js';
+import { WORLD_CONFIG } from './world.js';
+import { findCatalogItemBySceneType } from './registry.js';
+
+/* ============================================================
+ * 1. RENDERER / CAMERA / LIGHTS / SKY
+ * ============================================================ */
+let scene, camera, renderer, controls, composer = null, bloomPass = null, postReady = false;
+let skyMat, waterMat, cloudMats = [];
+let sunLight, hemiLight, ambientLight, lighthouseRefs = null;
+let gridHelper, axesHelper;
+let currentPalette = 'sunset';
+let elapsed = 0, lastFrame = 0, rafId = 0;
+
+const actors = [];
+const pickables = [];
+const world = new THREE.Group();
+const stage = document.getElementById('stage');
+const view = { height: 24.0, width: 27.4, target: new THREE.Vector3(0.1, 1.2, 0.55), pos: new THREE.Vector3(18.2, 19.1, 25.2) };
+
+function initRenderer() {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = PALETTES.sunset.exposure;
+  stage.appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
+  camera.position.copy(view.pos);
+  updateCameraFrustum();
+  camera.lookAt(view.target);
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.copy(view.target);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.065;
+  controls.enablePan = false;
+  controls.minPolarAngle = Math.PI * 0.16;
+  controls.maxPolarAngle = Math.PI * 0.43;
+  controls.minZoom = 0.72;
+  controls.maxZoom = 2.25;
+  controls.rotateSpeed = 0.55;
+  controls.zoomSpeed = 0.7;
+  controls.update();
+  controls.saveState();
+
+  initSky();
+  initLights();
+  initGridHelpers();
+  scene.add(world);
+}
+
+function updateCameraFrustum() {
+  const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+  const h = Math.max(view.height, view.width / aspect);
+  const w = h * aspect;
+  camera.left = -w / 2; camera.right = w / 2; camera.top = h / 2; camera.bottom = -h / 2;
+  camera.updateProjectionMatrix();
+  if (skyMat) skyMat.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+}
+
+function initSky() {
+  skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false,
+    uniforms: {
+      uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() },
+      uHorizon: { value: new THREE.Color() }, uBottom: { value: new THREE.Color() },
+      uSunUv: { value: new THREE.Vector2(0.79, 0.63) }, uSunGlow: { value: new THREE.Color() },
+      uSunDisc: { value: new THREE.Color() }, uStars: { value: 0 }, uTime: { value: 0 },
+      uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) }
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uTop, uMid, uHorizon, uBottom, uSunGlow, uSunDisc;
+      uniform vec2 uSunUv, uResolution;
+      uniform float uStars, uTime;
+      varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        vec2 uv = gl_FragCoord.xy / uResolution;
+        float v = uv.y;
+        vec3 col = mix(uBottom, uHorizon, smoothstep(0.0, 0.2, v));
+        col = mix(col, uMid, smoothstep(0.18, 0.48, v));
+        col = mix(col, uTop, smoothstep(0.44, 0.94, v));
+        float band = sin(uv.x * 5.0 + uv.y * 8.0 + uTime * 0.03) * 0.012;
+        col += band * vec3(1.0, 0.85, 0.7);
+        vec2 sd = (uv - uSunUv) * vec2(uResolution.x / uResolution.y, 1.0);
+        float dist = length(sd);
+        float glow = exp(-dist * 4.6) * 0.34 + exp(-dist * 12.0) * 0.2;
+        col += uSunGlow * glow * 0.5;
+        float disc = 1.0 - smoothstep(0.036, 0.046, dist);
+        col = mix(col, uSunDisc, disc * 0.86);
+        col += uSunDisc * (1.0 - smoothstep(0.05, 0.14, dist)) * 0.06;
+        if (uStars > 0.01) {
+          vec2 cell = floor(uv * vec2(92.0, 62.0));
+          float rnd = hash(cell);
+          vec2 f = fract(uv * vec2(92.0, 62.0)) - 0.5;
+          float star = step(0.988, rnd) * smoothstep(0.18, 0.02, length(f));
+          star *= 0.55 + 0.45 * sin(uTime * 1.6 + rnd * 80.0);
+          col += vec3(0.85, 0.92, 1.0) * star * uStars * (1.0 - smoothstep(0.3, 0.72, v)) * 1.8;
+        }
+        col += (hash(gl_FragCoord.xy + fract(uTime) * 7.0) - 0.5) / 180.0;
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 20), skyMat);
+  sky.name = 'sky-dome';
+  sky.frustumCulled = false;
+  sky.renderOrder = -100;
+  scene.add(sky);
+}
+
+function initLights() {
+  hemiLight = new THREE.HemisphereLight('#789dff', '#6d5fa8', 1.28);
+  hemiLight.name = 'hemi-fill';
+  scene.add(hemiLight);
+
+  ambientLight = new THREE.AmbientLight('#9cb8ff', 0.16);
+  ambientLight.name = 'ambient-fill';
+  scene.add(ambientLight);
+
+  sunLight = new THREE.DirectionalLight('#ffd095', 3.35);
+  sunLight.name = 'sun-key';
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.left = -15; sunLight.shadow.camera.right = 15;
+  sunLight.shadow.camera.top = 15; sunLight.shadow.camera.bottom = -13;
+  sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 55;
+  sunLight.shadow.bias = -0.0006;
+  sunLight.shadow.normalBias = 0.035;
+  sunLight.shadow.radius = 3.2;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+  sunLight.target.position.set(0, 0.8, 0);
+}
+
+function initGridHelpers() {
+  gridHelper = new THREE.GridHelper(26, 26, 0xff5a3c, 0xffffff);
+  gridHelper.position.y = 0.26;
+  gridHelper.material.transparent = true;
+  gridHelper.material.opacity = 0.42;
+  gridHelper.visible = false;
+  gridHelper.name = 'debug-grid';
+  scene.add(gridHelper);
+
+  axesHelper = new THREE.AxesHelper(4.5);
+  axesHelper.position.set(-11.4, 0.27, 8.9);
+  axesHelper.visible = false;
+  axesHelper.name = 'debug-axes';
+  scene.add(axesHelper);
+}
+
+/* ============================================================
+ * 2. TERRAIN / CLIFF / QUAY / WATER
+ * ============================================================ */
+function extrudeUp(shape, depth, topY, mats, curveSegments = 12) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments });
+  g.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(g, mats);
+  m.position.y = topY - depth;
+  m.receiveShadow = true; m.castShadow = Array.isArray(mats) ? false : true;
+  return m;
+}
+
+function groundStrip(parent, ax, az, bx, bz, width, height, material, topY, name = '') {
+  const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+  const m = box(parent, len, height, width, material, (ax + bx) / 2, topY - height / 2, (az + bz) / 2, name);
+  m.rotation.y = -Math.atan2(dz, dx);
+  return m;
+}
+
+function buildBaseIsland() {
+  const I = WORLD_CONFIG.island;
+  const g = grp(world, 'island-base');
+  const hx = I.halfX, hz = I.halfZ;
+  const layers = [
+    { hx: hx - 0.35, hz: hz - 0.3, r: I.radius - 0.1, y0: -2.0, y1: -1.32, side: '#b09f8d', top: '#c2b29f' },
+    { hx: hx - 0.12, hz: hz - 0.1, r: I.radius, y0: -1.36, y1: -0.68, side: '#8f7a66', top: '#9d8976' },
+    { hx: hx, hz: hz, r: I.radius + 0.08, y0: -0.72, y1: 0.0, side: '#6c4f3d', top: '#1e5064' }
+  ];
+  layers.forEach((L, i) => {
+    const s = roundedRectShape(L.hx * 2, L.hz * 2, L.r);
+    const m = extrudeUp(s, L.y1 - L.y0, L.y1, [mat(L.top, { roughness: 0.88 }), mat(L.side, { roughness: 0.94 })], 14);
+    m.name = `island-layer-${i + 1}`;
+    m.castShadow = i === 2; m.receiveShadow = true;
+    g.add(m);
+  });
+  const rimShape = roundedRectShape(hx * 2 + 0.08, hz * 2 + 0.08, I.radius + 0.08);
+  const rimPts = rimShape.getPoints(48);
+  const rimGeo = new THREE.BufferGeometry();
+  const verts = [], idx = [];
+  rimPts.forEach((p, i) => { verts.push(p.x, 0.07, -p.y, p.x * 0.992, 0.0, -p.y * 0.992); if (i < rimPts.length - 1) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+  rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); rimGeo.setIndex(idx); rimGeo.computeVertexNormals();
+  const rim = new THREE.Mesh(rimGeo, mat('#d2b38b', { side: THREE.DoubleSide, roughness: 0.92 }));
+  rim.name = 'island-sand-rim'; rim.receiveShadow = true; g.add(rim);
+  return g;
+}
+
+function facetRock(parent, x, y, z, sx, sy, sz, color, ry = 0) {
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), mat(color, { roughness: 0.96, flatShading: true }));
+  m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(0.2, ry, 0.12);
+  mark(m, true, true); m.name = 'facet-rock'; parent.add(m); return m;
+}
+
+function buildUpperPlateau() {
+  const I = WORLD_CONFIG.island, top = I.upperY;
+  const g = grp(world, 'upper-plateau');
+  const shape = polyShape(I.plateau);
+  const rock = extrudeUp(shape, 1.92, top - 0.62, [mat('#8e7d6b'), mat('#9c8a77', { roughness: 0.96 })]);
+  rock.name = 'cliff-rock'; rock.castShadow = true; g.add(rock);
+  const earth = extrudeUp(shape, 0.36, top - 0.27, [mat('#6c4f3d'), mat('#6c4f3d', { roughness: 0.95 })]);
+  earth.name = 'cliff-earth'; earth.castShadow = true; g.add(earth);
+  const grass = extrudeUp(shape, 0.29, top + 0.005, [mat('#61bf68', { roughness: 0.9 }), mat('#3e9d5c', { roughness: 0.9 })]);
+  grass.name = 'cliff-grass-cap'; grass.castShadow = true; g.add(grass);
+
+  const rocks = [
+    [-9.9,1.05,-1.75,.62,.8,.55,'#a79682'],[-8.6,0.72,-0.65,.6,.75,.5,'#b4a28d'],[-7.0,0.88,-0.1,.58,.94,.58,'#9f8d79'],
+    [-5.4,0.86,0.45,.62,.9,.56,'#b5a28b'],[-3.9,0.6,-0.4,.6,.68,.56,'#9e8b77'],[-2.1,0.72,-1.15,.58,.82,.5,'#b3a18b'],
+    [-0.4,0.62,-1.68,.55,.7,.55,'#a08d78'],[0.9,0.72,-1.85,.6,.84,.52,'#b5a48e'],[2.3,0.82,-0.98,.62,.95,.55,'#9e8c78'],
+    [6.35,0.9,-1.2,.72,1.02,.62,'#ad9b86'],[6.9,0.55,-2.15,.5,.68,.5,'#bca991'],[5.8,0.2,-0.72,.46,.42,.4,'#c0ae96'],
+    [-10.25,0.5,-0.85,.55,.6,.45,'#a89681']
+  ];
+  rocks.forEach((r, i) => facetRock(g, r[0], r[1], r[2], r[3], r[4], r[5], r[6], i * 1.17));
+  return g;
+}
+
+function buildPlaza() {
+  const top = WORLD_CONFIG.island.upperY;
+  const g = grp(world, 'upper-plaza');
+  const streetMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#dcd4c7', roughness: 0.86 });
+  streetMat.map.repeat.set(5.2, 1.0); streetMat.map.needsUpdate = true;
+  box(g, 12.9, 0.075, 2.15, streetMat, -3.55, top + 0.035, -4.07, 'cobble-street');
+  const pathMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#d8cfc0', roughness: 0.88 });
+  pathMat.map.repeat.set(2.4, 0.7); pathMat.map.needsUpdate = true;
+  groundStrip(g, -9.55, -4.15, -8.72, -2.55, 1.55, 0.07, pathMat, top + 0.07, 'ramp-approach');
+  groundStrip(g, -8.72, -2.55, -7.35, -1.45, 1.42, 0.07, pathMat, top + 0.07, 'ramp-top-landing');
+  const laneMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#d6cec1', roughness: 0.88 });
+  laneMat.map.repeat.set(2.2, 0.6); laneMat.map.needsUpdate = true;
+  groundStrip(g, 2.2, -3.65, 3.55, -1.25, 1.42, 0.075, laneMat, top + 0.075, 'stair-landing');
+  groundStrip(g, 3.55, -1.25, 4.4, -2.9, 1.22, 0.07, laneMat, top + 0.07, 'lighthouse-path-a');
+  groundStrip(g, 4.4, -2.9, 5.25, -4.25, 1.18, 0.07, laneMat, top + 0.068, 'lighthouse-path-b');
+  const curb = mat('#b9ae9d', { roughness: 0.92 });
+  box(g, 12.9, 0.16, 0.12, curb, -3.55, top - 0.04, -2.97, 'street-curb');
+  const cobbleSlab = (w, d, cx, cz, rx, ry, tint) => {
+    const m = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: tint, roughness: 0.88 });
+    m.map.repeat.set(rx, ry); m.map.needsUpdate = true;
+    return box(g, w, 0.075, d, m, cx, top + 0.034, cz, 'plaza-terrace');
+  };
+  cobbleSlab(6.85, 1.36, -0.95, -2.4, 3.1, 0.66, '#dcd2c2');
+  cobbleSlab(1.7, 0.9, -3.35, -1.48, 0.85, 0.46, '#d8cebf');
+  cobbleSlab(1.3, 0.5, -2.0, -1.79, 0.66, 0.3, '#d6ccbd');
+  return g;
+}
+
+function buildQuay() {
+  const I = WORLD_CONFIG.island;
+  const g = grp(world, 'stone-quay');
+  const qMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#d7cec0', roughness: 0.9 });
+  qMat.map.repeat.set(2.6, 1.5); qMat.map.needsUpdate = true;
+  const q = box(g, 4.7, 0.42, 2.65, qMat, -5.5, I.lowerY - 0.21, 0.78, 'quay-slab');
+  q.geometry.attributes.uv.needsUpdate = true;
+  const wall = mat('#91806d', { roughness: 0.95 });
+  box(g, 4.76, 0.34, 0.18, wall, -5.5, I.lowerY - 0.24, 2.12, 'quay-wall-front');
+  box(g, 0.18, 0.34, 2.68, wall, -3.13, I.lowerY - 0.24, 0.78, 'quay-wall-right');
+  const cap = mat('#c1b6a4', { roughness: 0.9 });
+  for (let i = 0; i < 6; i++) box(g, 0.7, 0.12, 0.24, cap, -7.65 + i * 0.77, I.lowerY + 0.02, 2.16, `quay-cap-${i}`);
+  facetRock(g, -7.55, 0.28, 2.0, 0.28, 0.34, 0.24, '#a99884', 0.7);
+  facetRock(g, -3.3, 0.22, 1.75, 0.25, 0.3, 0.22, '#b3a18c', 1.4);
+  return g;
+}
+
+function initWater() {
+  const I = WORLD_CONFIG.island;
+  const geo = new THREE.ShapeGeometry(roundedRectShape(I.halfX * 2 - 0.18, I.halfZ * 2 - 0.18, I.radius), 20);
+  geo.rotateX(-Math.PI / 2);
+  const shore = [];
+  for (let i = 0; i < 8; i++) { const s = I.shoreCircles[i]; shore.push(s ? new THREE.Vector4(...s) : new THREE.Vector4(0, 0, 0, 0)); }
+  waterMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 }, uDeep: { value: new THREE.Color() }, uShallow: { value: new THREE.Color() },
+      uGlintColor: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
+      uGlint: { value: 1 }, uBay: { value: new THREE.Vector4(I.bayCenter[0], I.bayCenter[1], I.bayRadii[0], I.bayRadii[1]) },
+      uShore: { value: shore }
+    },
+    vertexShader: `
+      varying vec3 vWorld;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform float uTime, uGlint;
+      uniform vec3 uDeep, uShallow, uGlintColor, uFoam;
+      uniform vec4 uBay;
+      uniform vec4 uShore[8];
+      varying vec3 vWorld;
+      void main() {
+        vec2 w = vWorld.xz;
+        vec2 p = (w - uBay.xy) / uBay.zw;
+        float d = length(p);
+        float ang = atan(p.y, p.x);
+        float edgeWave = sin(ang * 17.0 + uTime * 0.55) * 0.018 + sin(ang * 9.0 - uTime * 0.36) * 0.024;
+        float dm = d + edgeWave;
+        float shallow = 1.0 - smoothstep(0.18, 1.04, dm);
+        float shoreLight = smoothstep(1.18, 0.72, dm);
+        vec3 col = mix(uDeep, uShallow, clamp(shallow * 0.94 + shoreLight * 0.08, 0.0, 1.0));
+        col += vec3(0.0, 0.16, 0.18) * pow(shallow, 2.2);
+        col *= 0.84 + 0.16 * smoothstep(1.25, 0.62, d);
+        float rip = sin(dm * 30.0 - uTime * 0.95 + sin(ang * 5.0 + uTime * 0.22) * 2.4);
+        col += vec3(0.14, 0.46, 0.44) * (rip * 0.5 + 0.5) * 0.045 * (0.3 + 0.7 * shallow);
+        float c1 = sin(w.x * 1.2 + uTime * 0.5 + sin(w.y * 0.9 - uTime * 0.3) * 1.8);
+        float c2 = sin(w.y * 1.45 - uTime * 0.42 + sin(w.x * 1.1 + uTime * 0.28) * 1.7);
+        float c3 = sin((w.x + w.y) * 1.25 + uTime * 0.35);
+        float caust = pow(clamp((c1 + c2 + c3) * 0.17 + 0.5, 0.0, 1.0), 4.2);
+        float p1 = w.x * 9.6 + w.y * 3.0 + uTime * 1.55 + sin(w.y * 2.6 + uTime * 0.5) * 2.4;
+        float p2 = w.y * 11.0 - w.x * 2.8 - uTime * 1.28 + sin(w.x * 2.9 - uTime * 0.6) * 2.2;
+        float p3 = w.x * 6.2 - w.y * 7.4 + uTime * 1.05 + 2.1 + sin(w.y * 3.4 + uTime * 0.4) * 1.8;
+        float p4 = w.y * 5.4 + w.x * 8.2 - uTime * 0.9 + sin(w.x * 2.2 - uTime * 0.45) * 1.9;
+        float env = smoothstep(0.18, 0.82, sin(w.x * 0.95 + w.y * 0.72 + uTime * 0.24 + 1.4) * 0.5 + 0.5);
+        float spark = pow(max(sin(p1) * sin(p2), 0.0), 24.0) * 1.0 + pow(max(sin(p3) * sin(p4), 0.0), 28.0) * 0.85;
+        spark *= 0.3 + 0.7 * env;
+        float region = (0.1 + 0.9 * smoothstep(1.08, 0.25, d)) * (0.35 + 0.65 * shallow);
+        col += uGlintColor * (caust * 0.1 + spark * 3.1) * uGlint * region;
+        float ring = abs(dm - 1.0);
+        float foam = smoothstep(0.034, 0.004, ring) * (0.58 + 0.42 * sin(ang * 23.0 + uTime * 0.9));
+        float ring2 = abs(dm - 1.062 - 0.01 * sin(ang * 11.0 - uTime * 0.6));
+        foam += smoothstep(0.018, 0.002, ring2) * 0.62;
+        for (int i = 0; i < 8; i++) {
+          vec4 s = uShore[i];
+          if (s.w > 0.0) {
+            vec2 q = w - s.xy;
+            float dd = length(q) - s.z;
+            float aa = atan(q.y, q.x);
+            float wave = sin(aa * 5.0 + uTime * 1.25) * 0.034;
+            float f = smoothstep(0.06, 0.008, abs(dd - wave)) * s.w * (0.62 + 0.38 * sin(aa * 9.0 - uTime * 1.1));
+            foam = max(foam, f);
+          }
+        }
+        col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.92);
+        gl_FragColor = vec4(col, 0.92);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const water = new THREE.Mesh(geo, waterMat);
+  water.name = 'bay-water';
+  water.position.y = I.waterY;
+  water.renderOrder = 2;
+  world.add(water);
+}
+
+/* ============================================================
+ * 3. 通过统一资产目录实例化主岛物品
+ * ============================================================ */
+function createEntry(entry) {
+  const item = findCatalogItemBySceneType(entry.type);
+  if (!item) { console.warn(`[HarborTown] 未注册的类型: ${entry.type}`); return null; }
+  const asset = item.builder(entry.args || {}, entry);
+  if (!asset || !asset.group) return null;
+  const obj = asset.group;
+  obj.name = entry.name;
+  obj.userData.pickName = entry.name;
+  obj.userData.configType = entry.type;
+  obj.userData.asset = asset;
+  const p = entry.pos || [0, 0, 0];
+  const rot = entry.rot || 0;
+  const off = asset.placementOffset || [0, 0, 0];
+  // normalizeAsset 会把物品居中/落地并旋转正面，这里按原世界位姿还原
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  obj.position.set(p[0] + off[0] * cos + off[2] * sin, p[1] + off[1], p[2] - off[0] * sin + off[2] * cos);
+  obj.rotation.y = rot + (asset.placementRot || 0);
+  obj.userData.baseY = obj.position.y;
+  obj.userData.phase = Math.abs(p[0]) * 1.3 + p[2];
+  world.add(obj);
+  pickables.push(obj);
+
+  if (asset.refs && asset.refs.lighthouse) lighthouseRefs = asset.refs.lighthouse;
+
+  if (asset.update && !asset.worldDriven) actors.push({ type: 'local', asset });
+  if (entry.type === 'sailboat' || entry.type === 'tugboat') {
+    actors.push({ type: 'boat', kind: entry.type === 'tugboat' ? 'tug' : 'sail', obj, body: asset.refs.body, path: entry.args.path, funnelLocal: asset.refs.funnelLocal });
+  } else if (entry.type === 'gull') {
+    actors.push({ type: 'gull', obj, bank: asset.refs.bank, wingL: asset.refs.wingL, wingR: asset.refs.wingR, args: entry.args });
+  }
+  const smokeAnchors = asset.smokeAnchors || obj.userData.smokeAnchors || [];
+  smokeAnchors.forEach((local, i) => actors.push({
+    type: 'smoke', anchor: obj,
+    local: local.isVector3 ? local.clone() : new THREE.Vector3(local.x, local.y, local.z),
+    phase: i * 1.7 + Math.abs(p[0]) * 0.31
+  }));
+  return obj;
+}
+
+/* ============================================================
+ * 4. CLOUDS（同样走资产目录的 cloud builder）/ PARTICLE POOLS
+ * ============================================================ */
+function buildClouds() {
+  const item = findCatalogItemBySceneType('cloud');
+  WORLD_CONFIG.skyClouds.forEach((c, ci) => {
+    const asset = item.builder({ seed: c.seed, scale: c.scale, warm: c.warm }, { name: `cloud-${ci + 1}` });
+    const g = asset.group;
+    g.name = `cumulus-cloud-${ci + 1}`;
+    g.position.fromArray(c.pos);
+    cloudMats.push(asset.refs.cloudMat);
+    g.userData.pickName = `cloud-${ci + 1}`; g.userData.configType = 'cloud';
+    pickables.push(g);
+    scene.add(g);
+  });
+}
+
+const particlePools = {};
+function createSpritePool(kind, texture, count, color = '#ffffff', additive = false) {
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.SpriteMaterial({ map: texture, color, transparent: true, opacity: 0, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const s = new THREE.Sprite(m);
+    s.visible = false; s.renderOrder = 8; s.name = `${kind}-${i}`;
+    scene.add(s);
+    list.push({ sprite: s, active: false, age: 0, life: 1, startSize: 1, endSize: 1, peak: 1, vel: new THREE.Vector3(), grow: 1, spin: 0, drag: 0, fadePow: 1 });
+  }
+  particlePools[kind] = list;
+  return list;
+}
+function initParticlePools() {
+  createSpritePool('smoke', TEX.smoke, 40, '#fffaf4');
+  createSpritePool('ring', TEX.ring, 34, '#fffdf8');
+  createSpritePool('wake', TEX.softDot, 76, '#fffdf4');
+}
+function spawnParticle(kind, pos, cfg) {
+  const pool = particlePools[kind];
+  const p = pool.find(q => !q.active);
+  if (!p) return null;
+  p.active = true; p.age = 0; p.life = cfg.life * (0.85 + Math.random() * 0.3);
+  p.startSize = cfg.startSize; p.endSize = cfg.endSize; p.peak = cfg.peak;
+  p.vel.copy(cfg.vel); p.grow = cfg.grow ?? 0; p.spin = cfg.spin ?? 0; p.drag = cfg.drag ?? 0; p.fadePow = cfg.fadePow ?? 1;
+  p.baseOpacity = cfg.peak;
+  p.sprite.position.copy(pos); p.sprite.visible = true;
+  p.sprite.material.rotation = cfg.rotation ?? Math.random() * Math.PI * 2;
+  p.sprite.scale.setScalar(cfg.startSize);
+  p.sprite.material.opacity = cfg.peak;
+  p.color = cfg.color || null;
+  if (p.color) p.sprite.material.color.set(p.color);
+  return p;
+}
+function updateSpritePools(dt) {
+  for (const kind in particlePools) {
+    for (const p of particlePools[kind]) {
+      if (!p.active) continue;
+      p.age += dt;
+      const t = p.age / p.life;
+      if (t >= 1) { p.active = false; p.sprite.visible = false; continue; }
+      p.vel.y += p.grow * dt;
+      if (p.drag > 0) p.vel.multiplyScalar(Math.max(0, 1 - p.drag * dt));
+      p.sprite.position.addScaledVector(p.vel, dt);
+      const sz = p.startSize + (p.endSize - p.startSize) * Math.pow(t, 0.72);
+      p.sprite.scale.setScalar(sz);
+      p.sprite.material.rotation += p.spin * dt;
+      p.sprite.material.opacity = p.peak * Math.pow(1 - t, p.fadePow) * Math.min(1, t * 10 + 0.25);
+    }
+  }
+}
+
+function updateActors(dt, time) {
+  for (const ac of actors) {
+    if (ac.type === 'local') {
+      ac.asset.update(dt, time);
+    } else if (ac.type === 'gull') {
+      const A = ac.args, ang = time * A.speed + A.phase;
+      const x = A.center[0] + Math.cos(ang) * A.radius, z = A.center[2] + Math.sin(ang) * A.radius;
+      const y = A.center[1] + Math.sin(time * 0.9 + A.phase) * A.bob;
+      ac.obj.position.set(x, y, z);
+      const dx = -Math.sin(ang) * A.radius * A.speed, dz = Math.cos(ang) * A.radius * A.speed;
+      ac.obj.rotation.y = Math.atan2(dx, dz);
+      ac.bank.rotation.z = Math.sin(time * 0.8 + A.phase) * 0.12 + (A.speed > 0 ? 0.2 : -0.2);
+      ac.bank.rotation.x = Math.sin(time * 1.1 + A.phase) * 0.035;
+      const flap = Math.sin(time * 5.6 + A.phase * 2.0) * 0.46 + 0.14;
+      ac.wingL.rotation.z = flap; ac.wingR.rotation.z = -flap;
+    } else if (ac.type === 'boat') {
+      const P = ac.path;
+      const ang = time * P.speed + P.phase;
+      const x = P.center[0] + Math.cos(ang) * P.radius[0], z = P.center[1] + Math.sin(ang) * P.radius[1];
+      ac.obj.position.set(x, 0.245 + Math.sin(time * 1.6 + P.phase) * 0.022, z);
+      const dx = -Math.sin(ang) * P.radius[0] * P.speed, dz = Math.cos(ang) * P.radius[1] * P.speed;
+      ac.obj.rotation.y = Math.atan2(dx, dz);
+      ac.body.rotation.z = Math.sin(time * 1.35 + P.phase) * 0.036;
+      ac.body.rotation.x = Math.sin(time * 1.05 + P.phase) * 0.025;
+      ac.emit = (ac.emit || 0) + dt;
+      const isTug = ac.kind === 'tug';
+      const interval = isTug ? 0.13 : 0.115;
+      if (ac.emit > interval) {
+        ac.emit %= interval;
+        const stern = ac.obj.localToWorld(new THREE.Vector3(0, 0.0, isTug ? -1.05 : -1.35));
+        if (isTug) {
+          for (let s = -1; s <= 1; s += 2) {
+            const lat = new THREE.Vector3(Math.cos(ac.obj.rotation.y), 0, -Math.sin(ac.obj.rotation.y));
+            const pos = stern.clone().addScaledVector(lat, s * 0.3 + (Math.random() - 0.5) * 0.06);
+            pos.y = 0.27;
+            spawnParticle('wake', pos, { life: 1.9, startSize: 0.28, endSize: 1.25, peak: 0.52, vel: new THREE.Vector3(-dx * 0.12 + s * 0.12, 0, -dz * 0.12), fadePow: 1.4 });
+          }
+        } else {
+          for (let s = -1; s <= 1; s += 2) {
+            const lat = new THREE.Vector3(Math.cos(ac.obj.rotation.y), 0, -Math.sin(ac.obj.rotation.y));
+            const pos = stern.clone().addScaledVector(lat, s * 0.2);
+            pos.y = 0.265;
+            spawnParticle('wake', pos, { life: 1.25, startSize: 0.2, endSize: 0.9, peak: 0.62, vel: new THREE.Vector3(-dx * 0.1 + s * 0.16, 0, -dz * 0.1), fadePow: 1.5 });
+          }
+        }
+      }
+      if (isTug) {
+        ac.ringEmit = (ac.ringEmit || 0) + dt;
+        if (ac.ringEmit > 0.42) {
+          ac.ringEmit %= 0.42;
+          const fp = ac.body.localToWorld(ac.funnelLocal.clone());
+          spawnParticle('ring', fp, {
+            life: 2.3, startSize: 0.24, endSize: 0.92, peak: 0.88,
+            vel: new THREE.Vector3((Math.random() - 0.5) * 0.18, 0.62 + Math.random() * 0.12, -dz * 0.06 + 0.06),
+            spin: (Math.random() - 0.5) * 0.9, drag: 0.22, fadePow: 1.1, rotation: Math.random() * 6.28
+          });
+        }
+      }
+    } else if (ac.type === 'smoke') {
+      ac.acc = (ac.acc ?? Math.random() * 0.45) + dt;
+      if (ac.acc > 0.43) {
+        ac.acc = 0;
+        const wp = ac.anchor.localToWorld(ac.local.clone());
+        spawnParticle('smoke', wp, {
+          life: 2.7, startSize: 0.16, endSize: 0.82, peak: 0.58,
+          vel: new THREE.Vector3(0.12 + Math.random() * 0.09, 0.34 + Math.random() * 0.1, 0.06 + Math.random() * 0.06),
+          grow: 0.1, spin: (Math.random() - 0.5) * 0.25, drag: 0.12, fadePow: 1.25
+        });
+      }
+    }
+  }
+  updateSpritePools(dt);
+}
+
+/* ============================================================
+ * 5. TIME OF DAY / LIGHTING / POST-PROCESSING
+ * ============================================================ */
+const tuning = { bloom: null, exposure: null, sunAngle: 0, glint: null };
+const sliderEls = {};
+
+function applyTuning() {
+  const p = PALETTES[currentPalette];
+  const rad = THREE.MathUtils.degToRad(tuning.sunAngle), [bx, by, bz] = p.sunDir;
+  sunLight.position.set(bx * Math.cos(rad) + bz * Math.sin(rad), by, -bx * Math.sin(rad) + bz * Math.cos(rad));
+  sunLight.target.position.set(0, 0.8, 0);
+  sunLight.target.updateMatrixWorld();
+  renderer.toneMappingExposure = tuning.exposure ?? p.exposure;
+  if (bloomPass) bloomPass.strength = tuning.bloom ?? p.bloomStrength;
+  if (waterMat) waterMat.uniforms.uGlint.value = tuning.glint ?? p.glint;
+}
+
+function setTimeOfDay(name) {
+  const p = PALETTES[name];
+  if (!p) { console.warn(`[HarborTown] 未知色板: ${name}`); return false; }
+  currentPalette = name;
+  tuning.bloom = null; tuning.exposure = null; tuning.glint = null; tuning.sunAngle = 0;
+
+  skyMat.uniforms.uTop.value.set(p.skyTop);
+  skyMat.uniforms.uMid.value.set(p.skyMid);
+  skyMat.uniforms.uHorizon.value.set(p.skyHorizon);
+  skyMat.uniforms.uBottom.value.set(p.skyBottom);
+  skyMat.uniforms.uSunUv.value.set(p.sunUv[0], p.sunUv[1]);
+  skyMat.uniforms.uSunGlow.value.set(p.sunGlow);
+  skyMat.uniforms.uSunDisc.value.set(p.sunDisc);
+  skyMat.uniforms.uStars.value = p.stars;
+
+  sunLight.color.set(p.sunColor);
+  sunLight.intensity = p.sunIntensity;
+  hemiLight.color.set(p.hemiSky);
+  hemiLight.groundColor.set(p.hemiGround);
+  hemiLight.intensity = p.hemiIntensity;
+  ambientLight.intensity = p.ambient;
+
+  waterMat.uniforms.uDeep.value.set(p.waterDeep);
+  waterMat.uniforms.uShallow.value.set(p.waterShallow);
+  waterMat.uniforms.uGlintColor.value.set(p.waterGlint);
+  waterMat.uniforms.uFoam.value.set(p.waterFoam);
+
+  cloudMats.forEach(m => {
+    m.uniforms.uLight.value.set(p.cloudLight);
+    m.uniforms.uShadow.value.set(p.cloudShadow);
+    m.uniforms.uRim.value.set(p.cloudRim);
+    m.uniforms.uRimPower.value = p.cloudRimPower;
+  });
+
+  applySharedEmissives(p);
+  if (lighthouseRefs) {
+    const L = lighthouseRefs;
+    L.bulb.material.emissiveIntensity = p.bulbIntensity;
+    L.light.intensity = p.lampIntensity * 2.2;
+    if (L.beamMat.uniforms) L.beamMat.uniforms.uOpacity.value = p.beamOpacity;
+    L.halo.material.opacity = 0.12 + p.beamOpacity * 0.55;
+    L.halo.material.color.set(p.bulbIntensity > 3 ? '#fff0bd' : '#ffe9b0');
+    L.baseOpacity = p.beamOpacity;
+  }
+  if (bloomPass) { bloomPass.threshold = p.bloomThreshold; bloomPass.radius = p.bloomRadius; }
+  applyTuning();
+  syncDebugSliders();
+  document.body.dataset.mode = name;
+  document.querySelectorAll('#controls button[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === name));
+  return true;
+}
+
+async function initPostProcessing() {
+  try {
+    const mods = await Promise.all([
+      import('three/addons/postprocessing/EffectComposer.js'),
+      import('three/addons/postprocessing/RenderPass.js'),
+      import('three/addons/postprocessing/UnrealBloomPass.js'),
+      import('three/addons/postprocessing/OutputPass.js')
+    ]);
+    const { EffectComposer } = mods[0], { RenderPass } = mods[1], { UnrealBloomPass } = mods[2], { OutputPass } = mods[3];
+    const pr = Math.min(window.devicePixelRatio, 2);
+    composer = new EffectComposer(renderer);
+    if (composer.setPixelRatio) composer.setPixelRatio(pr);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.56, 0.85);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+    postReady = true;
+  } catch (err) {
+    console.warn('[HarborTown] 后处理模块加载失败，已自动降级为普通 renderer.render：', err);
+    composer = null; bloomPass = null; postReady = false;
+  }
+}
+
+function onResize() {
+  const w = window.innerWidth, h = window.innerHeight, pr = Math.min(window.devicePixelRatio, 2);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h);
+  updateCameraFrustum();
+  if (composer) {
+    if (composer.setPixelRatio) composer.setPixelRatio(pr);
+    composer.setSize(w, h);
+  }
+}
+
+/* ============================================================
+ * 6. UI / DEBUG PANEL / PICKING
+ * ============================================================ */
+const debugUI = { open: false, selected: null, sliderDefs: [
+  { key: 'bloom', label: '泛光强度', min: 0, max: 1, step: 0.01, digits: 2 },
+  { key: 'exposure', label: '曝光度', min: 0.6, max: 1.8, step: 0.01, digits: 2 },
+  { key: 'sunAngle', label: '太阳角度', min: -60, max: 60, step: 1, unit: '°', digits: 0 },
+  { key: 'glint', label: '水面波光', min: 0, max: 2, step: 0.02, digits: 2 }
+] };
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
+const tmpVec = new THREE.Vector3();
+let pickDown = null, pickInfoAcc = 0;
+
+function setDebugOpen(open) {
+  debugUI.open = !!open;
+  document.getElementById('debugPanel').classList.toggle('open', debugUI.open);
+  const btn = document.getElementById('debugToggle');
+  btn.setAttribute('aria-expanded', String(debugUI.open));
+  btn.textContent = debugUI.open ? '🛠 收起调试' : '🛠 调试';
+}
+
+function formatSliderValue(def, v) {
+  return def.digits === 0 ? `${Math.round(v)}${def.unit || ''}` : `${Number(v).toFixed(def.digits)}${def.unit || ''}`;
+}
+
+function currentSliderValues() {
+  const p = PALETTES[currentPalette];
+  return {
+    bloom: tuning.bloom ?? p.bloomStrength,
+    exposure: tuning.exposure ?? p.exposure,
+    sunAngle: tuning.sunAngle,
+    glint: tuning.glint ?? p.glint
+  };
+}
+
+function syncDebugSliders() {
+  if (!sliderEls.bloom) return;
+  const vals = currentSliderValues();
+  debugUI.sliderDefs.forEach(def => {
+    sliderEls[def.key].input.value = vals[def.key];
+    sliderEls[def.key].output.textContent = formatSliderValue(def, vals[def.key]);
+  });
+}
+
+function initUI() {
+  const wrap = document.getElementById('sliders');
+  debugUI.sliderDefs.forEach(def => {
+    const row = document.createElement('div'); row.className = 'dbg-row';
+    const label = document.createElement('label'); label.htmlFor = `dbg-${def.key}`; label.textContent = def.label;
+    const input = document.createElement('input'); input.type = 'range'; input.id = `dbg-${def.key}`;
+    input.min = def.min; input.max = def.max; input.step = def.step;
+    const output = document.createElement('output'); output.htmlFor = input.id;
+    input.addEventListener('input', () => {
+      const v = parseFloat(input.value);
+      if (def.key === 'sunAngle') tuning.sunAngle = v; else tuning[def.key] = v;
+      applyTuning(); output.textContent = formatSliderValue(def, v);
+    });
+    row.append(label, input, output); wrap.appendChild(row);
+    sliderEls[def.key] = { input, output };
+  });
+
+  document.querySelectorAll('#controls button[data-mode]').forEach(btn => btn.addEventListener('click', () => setTimeOfDay(btn.dataset.mode)));
+  document.getElementById('resetView').addEventListener('click', resetView);
+  document.getElementById('debugToggle').addEventListener('click', () => setDebugOpen(!debugUI.open));
+  document.getElementById('gridToggle').addEventListener('change', e => { gridHelper.visible = e.target.checked; });
+  document.getElementById('axesToggle').addEventListener('change', e => { axesHelper.visible = e.target.checked; });
+  document.getElementById('resetSliders').addEventListener('click', () => {
+    tuning.bloom = null; tuning.exposure = null; tuning.glint = null; tuning.sunAngle = 0;
+    applyTuning(); syncDebugSliders();
+  });
+  document.getElementById('clearPick').addEventListener('click', () => { debugUI.selected = null; updatePickInfo(); });
+  syncDebugSliders();
+}
+
+function resetView() {
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
+  controls.reset();
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
+  controls.target.copy(view.target);
+  controls.update();
+}
+
+function getPickRoot(obj) {
+  let o = obj;
+  while (o && o !== scene) {
+    if (o.userData && o.userData.pickName) return o;
+    o = o.parent;
+  }
+  return null;
+}
+
+function updatePickInfo() {
+  const boxEl = document.getElementById('pickedInfo');
+  boxEl.replaceChildren();
+  if (!debugUI.selected) {
+    const s = document.createElement('strong'); s.textContent = '未选中物体';
+    boxEl.append(s, document.createElement('br'), document.createTextNode('点击场景中的建筑、船只或装饰物'), document.createElement('br'), document.createTextNode('查看 name 与世界坐标'));
+    return;
+  }
+  debugUI.selected.getWorldPosition(tmpVec);
+  const s = document.createElement('strong'); s.textContent = debugUI.selected.userData.pickName;
+  const l1 = document.createElement('div'); l1.textContent = `类型 · ${debugUI.selected.userData.configType || 'cloud'}`;
+  const l2 = document.createElement('div'); l2.style.marginTop = '3px';
+  const code = document.createElement('code');
+  code.textContent = `(${tmpVec.x.toFixed(2)}, ${tmpVec.y.toFixed(2)}, ${tmpVec.z.toFixed(2)})`;
+  l2.append(document.createTextNode('世界坐标 '), code);
+  boxEl.append(s, l1, l2);
+}
+
+function selectByName(name) {
+  const found = pickables.find(o => o.userData.pickName === name || o.name === name);
+  if (!found) return false;
+  debugUI.selected = found; updatePickInfo();
+  return true;
+}
+
+function pickAt(clientX, clientY) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointerNdc.x = ((clientX - r.left) / r.width) * 2 - 1;
+  pointerNdc.y = -((clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+  const hits = raycaster.intersectObjects(pickables, true);
+  for (const hit of hits) {
+    const root = getPickRoot(hit.object);
+    if (root) {
+      debugUI.selected = root; updatePickInfo(); setDebugOpen(true);
+      return root;
+    }
+  }
+  return null;
+}
+
+function setupPicking() {
+  const el = renderer.domElement;
+  el.addEventListener('pointerdown', e => { if (e.button === 0 || e.pointerType === 'touch') pickDown = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  el.addEventListener('pointerup', e => {
+    if (!pickDown) return;
+    const moved = Math.hypot(e.clientX - pickDown.x, e.clientY - pickDown.y);
+    const elapsedMs = performance.now() - pickDown.t;
+    pickDown = null;
+    if (moved < 6 && elapsedMs < 650) pickAt(e.clientX, e.clientY);
+  });
+  el.addEventListener('pointercancel', () => { pickDown = null; });
+}
+
+/* ============================================================
+ * 7. MAIN LOOP / GLOBAL API / BOOT
+ * ============================================================ */
+function buildWorld() {
+  buildBaseIsland();
+  buildUpperPlateau();
+  buildPlaza();
+  buildQuay();
+  initWater();
+  ['buildings', 'props', 'vehicles'].forEach(key => WORLD_CONFIG[key].forEach(entry => createEntry(entry)));
+  buildClouds();
+  initParticlePools();
+}
+
+function renderFrame() {
+  if (postReady && composer) composer.render();
+  else renderer.render(scene, camera);
+}
+
+function tick(now) {
+  if (document.hidden) { rafId = 0; return; }
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+  lastFrame = now;
+  elapsed += dt;
+  controls.update();
+  skyMat.uniforms.uTime.value = elapsed;
+  waterMat.uniforms.uTime.value = elapsed;
+  updateActors(dt, elapsed);
+  if (debugUI.selected) {
+    pickInfoAcc += dt;
+    if (pickInfoAcc > 0.15) { pickInfoAcc = 0; updatePickInfo(); }
+  }
+  renderFrame();
+  rafId = requestAnimationFrame(tick);
+}
+
+function onVisibilityChange() {
+  if (document.hidden) {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  } else if (!rafId) {
+    lastFrame = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+}
+
+function showBootError(err) {
+  console.error('[HarborTown] 启动失败:', err);
+  const loading = document.getElementById('loading'); if (loading) loading.style.display = 'none';
+  const boxEl = document.getElementById('errorBox');
+  if (!boxEl) return;
+  boxEl.replaceChildren();
+  const h = document.createElement('strong'); h.textContent = '海湾场景未能启动';
+  const p = document.createElement('p'); p.textContent = '请确认通过本地 HTTP 服务访问（如 python3 -m http.server 8000），并检查网络是否可以访问 cdn.jsdelivr.net（Three.js 通过 CDN 加载），以及浏览器是否支持 WebGL2 / ES Module importmap。';
+  const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;font-size:12px;color:#a54b38;margin:8px 0 0'; pre.textContent = String(err && err.message ? err.message : err);
+  boxEl.append(h, p, pre); boxEl.style.display = 'block';
+}
+
+function addProp(entry) {
+  if (!entry || typeof entry.name !== 'string' || typeof entry.type !== 'string') throw new TypeError('addProp(entry) 需要 { name, type, pos, rot, args }');
+  if (!findCatalogItemBySceneType(entry.type)) throw new Error(`未注册的物体类型: ${entry.type}`);
+  if (pickables.some(o => o.userData.pickName === entry.name)) throw new Error(`物体 name 已存在: ${entry.name}`);
+  const normalized = { ...entry, pos: entry.pos || [0, 0, 0], rot: entry.rot || 0, args: entry.args || {} };
+  const obj = createEntry(normalized);
+  if (!obj) throw new Error(`创建物体失败: ${entry.name}`);
+  WORLD_CONFIG.props.push(normalized);
+  return obj.name;
+}
+
+function triggerDebugEvent(type, payload = {}) {
+  switch (type) {
+    case 'reset-view':
+      resetView(); return true;
+    case 'toggle-grid': {
+      const v = payload && typeof payload.visible === 'boolean' ? payload.visible : !gridHelper.visible;
+      gridHelper.visible = v; document.getElementById('gridToggle').checked = v; return v;
+    }
+    case 'toggle-axes': {
+      const v = payload && typeof payload.visible === 'boolean' ? payload.visible : !axesHelper.visible;
+      axesHelper.visible = v; document.getElementById('axesToggle').checked = v; return v;
+    }
+    case 'toggle-debug': {
+      const v = payload && typeof payload.open === 'boolean' ? payload.open : !debugUI.open;
+      setDebugOpen(v); return v;
+    }
+    case 'select': {
+      const name = typeof payload === 'string' ? payload : payload && payload.name;
+      const ok = selectByName(name);
+      if (ok) setDebugOpen(true);
+      return ok;
+    }
+    default:
+      console.warn(`[HarborTown] 未知调试事件: ${type}`);
+      return false;
+  }
+}
+
+window.HarborTown = Object.freeze({ setTimeOfDay, triggerDebugEvent, addProp });
+
+async function boot() {
+  try {
+    initRenderer();
+    buildWorld();
+    initUI();
+    setupPicking();
+    await initPostProcessing();
+    setTimeOfDay('sunset');
+    onResize();
+    window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.__harborBooted = true;
+    const loading = document.getElementById('loading');
+    if (loading) { loading.classList.add('hide'); setTimeout(() => loading.remove(), 900); }
+    lastFrame = performance.now();
+    rafId = requestAnimationFrame(tick);
+  } catch (err) {
+    showBootError(err);
+  }
+}
+
+boot();

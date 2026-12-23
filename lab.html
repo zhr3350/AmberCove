@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Amber Cove Lab · 单品管理台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%AA%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --ink:#18304a; --ink-soft:#3d5771; --muted:#6a8298;
+    --glass:rgba(248,251,255,.76); --glass-strong:rgba(255,255,255,.86); --line:rgba(255,255,255,.86);
+    --accent:#e85a3c; --accent-deep:#c8452b; --amber:#f59e0b; --amber-text:#a35c00;
+    --pass:#1f9d63; --pass-bg:rgba(31,157,99,.15); --tweak:#d97706; --tweak-bg:rgba(245,158,11,.18);
+  }
+  * { box-sizing: border-box; }
+  html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#8ec5f0; }
+  body { font-family:"Avenir Next","Trebuchet MS","PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); -webkit-font-smoothing:antialiased; }
+  #stage { position:fixed; inset:0; }
+  #stage canvas { display:block; width:100%; height:100%; outline:none; touch-action:none; cursor:grab; }
+  #stage canvas:active { cursor:grabbing; }
+
+  .glass {
+    background:var(--glass); border:1px solid var(--line);
+    box-shadow:0 14px 44px rgba(20,56,92,.18), inset 0 1px 0 rgba(255,255,255,.65);
+    backdrop-filter:blur(16px) saturate(1.35); -webkit-backdrop-filter:blur(16px) saturate(1.35);
+  }
+  .panel { position:fixed; z-index:10; display:flex; flex-direction:column; border-radius:20px; overflow:hidden; }
+
+  /* ---------- 顶部快捷条 ---------- */
+  #toolbar { position:fixed; top:16px; left:326px; right:356px; z-index:9; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; pointer-events:none; }
+  .tool-group { pointer-events:auto; display:flex; align-items:center; gap:2px; padding:4px; border-radius:999px; background:rgba(250,252,255,.82); border:1px solid var(--line); box-shadow:0 8px 24px rgba(20,56,92,.14), inset 0 1px 0 rgba(255,255,255,.7); backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3); }
+  .tool-group .group-label { font-size:10px; letter-spacing:.12em; color:var(--muted); font-weight:700; padding:0 7px 0 9px; white-space:nowrap; }
+  .tool-group button { appearance:none; border:0; background:transparent; color:#294866; font:600 12.5px/1 inherit; padding:8px 11px; border-radius:999px; cursor:pointer; white-space:nowrap; transition:background .2s, color .2s, box-shadow .2s; }
+  .tool-group button:hover { background:rgba(255,255,255,.75); }
+  .tool-group button.active { background:#18304a; color:#fff; box-shadow:0 4px 12px rgba(24,48,74,.28); }
+  .tool-group button#playToggle { min-width:74px; }
+  .tool-group button#playToggle.paused { background:var(--accent); color:#fff; }
+
+  #backLink { position:fixed; top:16px; right:16px; z-index:11; display:inline-flex; align-items:center; gap:6px; padding:11px 16px; border-radius:999px; text-decoration:none; color:#18304a; font:700 13px/1 inherit; background:rgba(250,252,255,.84); border:1px solid var(--line); box-shadow:0 8px 24px rgba(20,56,92,.16), inset 0 1px 0 rgba(255,255,255,.7); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); transition:transform .2s, background .2s; white-space:nowrap; }
+  #backLink:hover { background:#fff; transform:translateY(-1px); }
+
+  /* ---------- 左侧资产目录 ---------- */
+  #catalog { left:16px; top:16px; bottom:16px; width:296px; }
+  .panel-head { padding:16px 16px 10px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .panel-head h2 { margin:0; font-size:14px; letter-spacing:.14em; color:#1b3854; font-weight:800; }
+  #progress { font-size:11.5px; font-weight:800; color:var(--accent-deep); background:rgba(232,90,60,.11); padding:6px 10px; border-radius:999px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #searchWrap { padding:0 14px 10px; }
+  #search { width:100%; border:1px solid rgba(24,48,74,.13); background:rgba(255,255,255,.7); border-radius:11px; padding:9px 11px; font:500 12.5px/1.2 inherit; color:var(--ink); outline:none; transition:border-color .2s, box-shadow .2s; }
+  #search::placeholder { color:#8aa0b4; }
+  #search:focus { border-color:rgba(232,90,60,.55); box-shadow:0 0 0 3px rgba(232,90,60,.12); background:#fff; }
+  #catalogList { flex:1; overflow-y:auto; padding:0 0 8px; border-top:1px solid rgba(24,48,74,.07); }
+  .cat-section { border-bottom:1px solid rgba(24,48,74,.07); }
+  .cat-head { width:100%; display:flex; align-items:center; justify-content:space-between; padding:11px 16px 9px; border:0; background:transparent; cursor:pointer; font:800 12px/1 inherit; color:#2c4763; letter-spacing:.08em; }
+  .cat-head:hover { background:rgba(255,255,255,.45); }
+  .cat-head .cat-left { display:inline-flex; align-items:center; gap:7px; }
+  .cat-head .caret { display:inline-block; width:10px; font-size:9px; color:var(--muted); transition:transform .2s; }
+  .cat-head.collapsed .caret { transform:rotate(-90deg); }
+  .cat-head .cat-count { font-size:10.5px; font-weight:700; color:var(--muted); background:rgba(24,48,74,.07); padding:3px 7px; border-radius:999px; }
+  .cat-items { padding:0 10px 8px; }
+  .cat-items.collapsed { display:none; }
+  .asset-row { display:flex; align-items:stretch; gap:5px; margin:3px 0; border-radius:12px; transition:background .18s; }
+  .asset-row:hover { background:rgba(255,255,255,.6); }
+  .asset-row.active { background:#18304a; box-shadow:0 6px 16px rgba(24,48,74,.22); }
+  .asset-main { flex:1; min-width:0; text-align:left; border:0; background:transparent; color:var(--ink); padding:8px 9px; cursor:pointer; font:inherit; border-radius:12px; }
+  .asset-row.active .asset-main { color:#fff; }
+  .asset-main .aname { display:block; font-weight:700; font-size:13px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .asset-main .ameta { display:block; font-size:10px; opacity:.6; margin-top:3px; letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .asset-row.active .ameta { opacity:.75; color:#cfe2f7; }
+  .asset-row.active .state-btn.pending { background:rgba(255,255,255,.18); color:#dbe7f4; }
+  .asset-row.active .state-btn.pass { background:rgba(92,220,160,.24); color:#bdf5d7; }
+  .asset-row.active .state-btn.tweak { background:rgba(245,158,11,.32); color:#ffe0a8; }
+  .state-btn { flex:none; border:0; border-radius:10px; min-width:54px; padding:0 8px; font:700 10.5px/1 inherit; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:transform .15s, filter .15s; }
+  .state-btn:hover { filter:brightness(.96); }
+  .state-btn:active { transform:scale(.96); }
+  .state-btn.pending { background:rgba(120,140,160,.17); color:#4c6076; }
+  .state-btn.pass { background:var(--pass-bg); color:#137a4c; }
+  .state-btn.tweak { background:var(--tweak-bg); color:var(--amber-text); }
+  .catalog-foot { padding:9px 14px 11px; font-size:10.5px; line-height:1.55; color:var(--muted); border-top:1px solid rgba(24,48,74,.07); }
+  .catalog-foot b { color:var(--ink-soft); }
+  .catalog-empty { padding:24px 16px; font-size:12px; color:var(--muted); text-align:center; line-height:1.6; }
+
+  /* ---------- 右侧体检面板 ---------- */
+  #inspector { right:16px; top:72px; bottom:16px; width:320px; }
+  #inspector .panel-head { padding-bottom:6px; align-items:flex-start; }
+  #assetTitle { margin:0; font-size:15px; letter-spacing:.04em; color:#132c45; font-weight:800; line-height:1.25; }
+  #assetId { display:block; margin-top:4px; font:500 10.5px/1 "SFMono-Regular",Consolas,monospace; color:var(--muted); letter-spacing:.02em; }
+  #assetBadges { display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end; }
+  .badge { font-size:9.5px; font-weight:700; letter-spacing:.04em; padding:4px 7px; border-radius:999px; background:rgba(24,48,74,.08); color:#3c5671; white-space:nowrap; }
+  .badge.anim { background:rgba(31,157,99,.14); color:#137a4c; }
+  .badge.facing { background:rgba(43,124,224,.13); color:#1c5bb5; }
+  .badge.tweak { background:var(--tweak-bg); color:var(--amber-text); }
+  .badge.pass { background:var(--pass-bg); color:#137a4c; }
+  .badge.pending { background:rgba(120,140,160,.17); color:#4c6076; }
+  #assetNotes { margin:0 14px 10px; font-size:11.5px; line-height:1.65; color:#48627c; background:rgba(24,48,74,.055); padding:9px 11px; border-radius:11px; }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:7px; padding:0 14px; }
+  .metric { background:rgba(255,255,255,.6); border:1px solid rgba(24,48,74,.07); border-radius:12px; padding:8px 10px; min-width:0; transition:border-color .2s, background .2s; }
+  .metric .mlabel { display:block; font-size:9.5px; letter-spacing:.08em; color:#607a92; margin-bottom:3px; font-weight:700; }
+  .metric .mvalue { display:block; font-size:13px; color:#18304a; font-variant-numeric:tabular-nums; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .metric.wide { grid-column:1 / -1; }
+  .metric.warn { border-color:rgba(245,158,11,.7); background:rgba(245,158,11,.13); }
+  .metric.warn .mvalue { color:var(--amber-text); }
+  .metric.warn .mlabel::after { content:' ⚠ 偏离基准'; color:var(--amber-text); letter-spacing:0; }
+  .inspector-scroll { flex:1; overflow-y:auto; padding-bottom:10px; }
+  .section { padding:12px 14px 0; }
+  .section-title { margin:0 0 8px; font-size:11px; letter-spacing:.12em; color:#38546f; font-weight:800; display:flex; align-items:center; justify-content:space-between; }
+  .section-title em { font-style:normal; font-weight:600; font-size:10px; color:var(--muted); letter-spacing:.02em; }
+  .toggle-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px 10px; }
+  .toggle { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:600; color:#2c4763; cursor:pointer; user-select:none; }
+  .toggle input { accent-color:var(--accent); width:15px; height:15px; cursor:pointer; flex:none; }
+  #shotBtn { margin:13px 14px 0; border:0; border-radius:12px; padding:11px 12px; background:#18304a; color:#fff; font:700 12.5px/1 inherit; cursor:pointer; box-shadow:0 6px 16px rgba(24,48,74,.22); transition:background .2s, transform .2s; display:flex; align-items:center; justify-content:center; gap:7px; }
+  #shotBtn:hover { background:#234a70; }
+  #shotBtn:active { transform:scale(.985); }
+  #shotBtn.flash { background:#1f8f5f; }
+  .parts-section { padding:14px 14px 12px; display:flex; flex-direction:column; }
+  #partsList { display:flex; flex-direction:column; gap:4px; max-height:270px; overflow-y:auto; padding-right:2px; }
+  .part-row { display:flex; align-items:center; gap:7px; width:100%; padding:6px 8px; border-radius:9px; background:rgba(255,255,255,.58); border:1px solid rgba(24,48,74,.07); font:500 11px/1.2 "SFMono-Regular",Consolas,monospace; color:#2d4862; cursor:pointer; text-align:left; transition:background .16s, opacity .16s; }
+  .part-row:hover { background:#fff; }
+  .part-row.hidden-part { opacity:.5; background:rgba(24,48,74,.06); }
+  .part-row .pname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .part-row.hidden-part .pname { text-decoration:line-through; }
+  .part-row .pcount { flex:none; font-size:9.5px; color:#7b90a5; background:rgba(24,48,74,.07); padding:2px 5px; border-radius:6px; }
+  .part-row .peye { flex:none; width:16px; text-align:center; font-size:11px; }
+  .part-empty { font-size:11.5px; color:var(--muted); padding:6px 2px; }
+
+  /* ---------- 辅助 UI ---------- */
+  #stageHint { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:8; pointer-events:none; user-select:none; font-size:11px; letter-spacing:.06em; color:#fff; background:rgba(16,38,66,.5); border:1px solid rgba(255,255,255,.25); padding:7px 13px; border-radius:999px; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); white-space:nowrap; text-shadow:0 1px 4px rgba(8,30,68,.4); }
+  #toast { position:fixed; left:50%; bottom:54px; transform:translate(-50%, 8px); z-index:30; padding:9px 16px; border-radius:999px; background:#18304a; color:#fff; font:600 12px/1 inherit; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; box-shadow:0 10px 28px rgba(10,30,56,.3); }
+  #toast.show { opacity:1; transform:translate(-50%, 0); }
+
+  /* ---------- file:// 友好提示 ---------- */
+  #fileNotice { display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; padding:24px; background:linear-gradient(160deg,#1f6fe5,#7cc5ff 55%,#ffd2a1); }
+  .notice-card { max-width:560px; width:100%; background:rgba(255,255,255,.94); border-radius:22px; padding:30px 32px; box-shadow:0 24px 70px rgba(10,30,56,.32); color:#18304a; line-height:1.75; font-size:14px; }
+  .notice-emoji { font-size:34px; line-height:1; margin-bottom:10px; }
+  .notice-card h2 { margin:0 0 10px; font-size:19px; letter-spacing:.04em; }
+  .notice-card p { margin:8px 0; }
+  .notice-card pre { margin:10px 0; padding:12px 14px; border-radius:12px; background:#132c45; color:#d9ecff; font:600 13px/1.5 "SFMono-Regular",Consolas,monospace; overflow-x:auto; }
+  .notice-card .hint { font-size:12px; color:#5a738b; }
+
+  @media (max-width:1280px) {
+    #catalog { width:268px; } #inspector { width:296px; }
+    #toolbar { left:294px; right:324px; }
+    .tool-group .group-label { display:none; }
+  }
+  @media (max-width:1024px) {
+    #catalog { width:236px; } #inspector { width:270px; }
+    #toolbar { left:260px; right:296px; }
+    #stageHint { display:none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<!-- 顶部快捷条 -->
+<div id="toolbar" role="toolbar" aria-label="视角 / 光照 / 动画">
+  <div class="tool-group" id="viewGroup">
+    <span class="group-label">视角</span>
+    <button type="button" data-view="front" title="正视图（从 +Z 看向背面）">正</button>
+    <button type="button" data-view="back" title="背视图">背</button>
+    <button type="button" data-view="left" title="左视图">左</button>
+    <button type="button" data-view="right" title="右视图">右</button>
+    <button type="button" data-view="top" title="俯视图">俯</button>
+    <button type="button" data-view="iso" class="active" title="斜 45° 轴测视角">斜 45°</button>
+  </div>
+  <div class="tool-group" id="lightGroup">
+    <span class="group-label">光照</span>
+    <button type="button" data-light="day">晴昼</button>
+    <button type="button" data-light="sunset" class="active">夕阳</button>
+    <button type="button" data-light="night">夜景</button>
+  </div>
+  <div class="tool-group" id="animGroup">
+    <span class="group-label">动画</span>
+    <button type="button" id="playToggle" aria-pressed="true">⏸ 暂停</button>
+  </div>
+</div>
+<a id="backLink" href="index.html">🏝 返回主岛</a>
+
+<!-- 左侧资产目录 -->
+<aside id="catalog" class="panel glass" aria-label="资产目录">
+  <div class="panel-head">
+    <h2>资产目录</h2>
+    <span id="progress">已过检 0 / 0</span>
+  </div>
+  <div id="searchWrap">
+    <input id="search" type="search" placeholder="搜索名称 / id / 关键词…" autocomplete="off" spellcheck="false">
+  </div>
+  <div id="catalogList"></div>
+  <div class="catalog-foot">点击右侧状态标记循环切换：<b>待修 → 已过检 → 需微调</b>；验收状态保存在浏览器 localStorage。</div>
+</aside>
+
+<!-- 右侧体检面板 -->
+<aside id="inspector" class="panel glass" aria-label="单品体检">
+  <div class="panel-head">
+    <div>
+      <h1 id="assetTitle" style="margin:0">—</h1>
+      <span id="assetId">—</span>
+    </div>
+    <div id="assetBadges"></div>
+  </div>
+  <div class="inspector-scroll">
+    <p id="assetNotes">—</p>
+    <div class="metrics">
+      <div class="metric wide">
+        <span class="mlabel">包围盒尺寸 W × D × H（宽 × 深 × 高）</span>
+        <span class="mvalue" id="mSize">—</span>
+      </div>
+      <div class="metric" id="mMinYWrap">
+        <span class="mlabel">底部 min.y</span>
+        <span class="mvalue" id="mMinY">—</span>
+      </div>
+      <div class="metric">
+        <span class="mlabel">网格数 Mesh</span>
+        <span class="mvalue" id="mMeshes">—</span>
+      </div>
+      <div class="metric">
+        <span class="mlabel">三角面估算（可见）</span>
+        <span class="mvalue" id="mTris">—</span>
+      </div>
+      <div class="metric">
+        <span class="mlabel">水平中心 offset</span>
+        <span class="mvalue" id="mCenter">—</span>
+      </div>
+    </div>
+    <div class="section">
+      <h3 class="section-title">辅助开关</h3>
+      <div class="toggle-grid">
+        <label class="toggle"><input type="checkbox" id="helpersToggle" checked> 网格 / 坐标轴</label>
+        <label class="toggle"><input type="checkbox" id="wireToggle"> 线框模式</label>
+        <label class="toggle"><input type="checkbox" id="boxToggle"> 包围盒红框</label>
+        <label class="toggle"><input type="checkbox" id="groundToggle" checked> 接地参考面</label>
+      </div>
+    </div>
+    <button type="button" id="shotBtn">📷 保存当前视角截图（PNG）</button>
+    <div class="section parts-section">
+      <h3 class="section-title">子部件 <em id="partCount">0 个命名部件</em></h3>
+      <div id="partsList"></div>
+    </div>
+  </div>
+</aside>
+
+<div id="stageHint">左键拖拽旋转 · 右键拖拽平移 · 滚轮缩放 · 管理台与主岛共享同一套资产工厂</div>
+<div id="toast"></div>
+
+<!-- file:// 直接打开时的友好提示 -->
+<div id="fileNotice" role="alert">
+  <div class="notice-card">
+    <div class="notice-emoji">🧪</div>
+    <h2>管理台需要本地 HTTP 服务才能加载 ES Module</h2>
+    <p>你当前是通过 <b>file://</b> 直接打开页面，浏览器出于安全策略拦截了 <code>import</code> 模块脚本，因此页面无法启动。</p>
+    <p>请在项目根目录（<code>AmberCove</code>）下任选一种方式启动本地静态服务器：</p>
+    <pre>python3 -m http.server 8000</pre>
+    <p>或使用 VS Code 的 <b>Live Server</b> 插件，然后打开：</p>
+    <pre>http://localhost:8000/lab.html</pre>
+    <p class="hint">主岛页面同理：http://localhost:8000/index.html</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var notice = document.getElementById('fileNotice');
+  function showNotice() {
+    if (notice) notice.style.display = 'flex';
+  }
+  window.__labShowNotice = showNotice;
+  if (location.protocol === 'file:') showNotice();
+  window.__labBootTimer = setTimeout(function () {
+    if (!window.__labBooted) showNotice();
+  }, 12000);
+})();
+</script>
+<script type="module" src="js/lab.js" onerror="window.__labShowNotice && window.__labShowNotice()"></script>
+</body>
+</html>
