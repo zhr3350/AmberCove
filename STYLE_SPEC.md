@@ -91,11 +91,76 @@
 
 ---
 
-## 4. 验收截图规范
+## 4. 低开销近景提精方案（眼平近景专项）
+
+面向第一视角 / 眼平高度（约 `1.5–1.7m`）能近距离看到的资产（木栈道、石板路、红瓦屋顶、粉刷墙面、木箱、门窗、石阶、货卡、推车、街灯、木桶、风车、灯塔、角色等）。
+原则：**不引入任何外部图片、不加载外部贴图、不增加重度后处理**；只对近景可见部位提精，控制内存与三角面预算。
+
+### 4.1 程序化贴图升级（`js/palette.js`）
+
+- **无缝贴图集**：为以下四类表面生成 `256×256` 或 `512×512` 的无缝平铺 Canvas 贴图，并同时产出配套贴图：
+  1. 木栈道 / 木板（plank）
+  2. 石板路 / 鹅卵石（cobble / stone slab）
+  3. 红瓦片（roof tile）
+  4. 粉刷墙面（plaster wall）
+  每套至少包含：
+  - `map`：高饱和哑光颜色贴图；
+  - `bumpMap`：对应灰度高度图，材质 `bumpScale` 取 `0.02 ~ 0.05`（在凸缝、砖缝、木纹处表现凹凸，避免过强）；
+  - `roughnessMap`：粗糙度贴图，使木/瓦/灰泥/金属边形成粗糙度差异（贴图作为粗糙度调制，不能写成颜色空间贴图）。
+- **色彩空间铁律**：
+  - 颜色贴图（`map` / `emissiveMap`）设置 `texture.colorSpace = THREE.SRGBColorSpace`；
+  - `bumpMap`、`normalMap`、`roughnessMap` **保持默认线性空间**，绝对不要设置成 `THREE.SRGBColorSpace`（否则高度与粗糙度数值被 gamma 扭曲）。
+- **平铺与滤波**：
+  - 所有平铺贴图开启 `THREE.RepeatWrapping`（`wrapS = wrapT = THREE.RepeatWrapping`）；
+  - 按实际几何尺寸设置重复密度 `repeat`（例如栈道木板沿长度方向约 `w / 2.3`、石板路按 `米级` 密度铺排），避免“整面墙拉伸一张图”；
+  - 设置 `texture.anisotropy = Math.min(8, maxAnisotropy)`（`maxAnisotropy` 来自 `renderer.capabilities.getMaxAnisotropy()`），提升第一视角斜看地面与墙面的清晰度；
+  - 颜色贴图可设置 `SRGBColorSpace` 与轻量 `CanvasTexture`，不要生成 2K/4K 贴图。
+- **假 AO 压暗**：在砖缝、木板缝、瓦片搭接线以及墙角 / 墙脚贴图边缘加入柔和的暗色渐变（fake AO），增强近距离立体感；压暗必须柔和，不能让贴图整体发灰发脏。
+- **实现约定**（后续改 `js/palette.js` 时参考，改共享文件前仍需按 `AGENTS.md` 提前汇报确认）：
+  - 可在 `TEX` 中为每套贴图登记 `{ map, bumpMap, roughnessMap }`，或提供统一工厂（如 `createSurfaceMaterialSet` / `canvasTexSet`）同时生成三张 Canvas；
+  - 继续使用 `canvasTex` 的轻量 Canvas 流程，所有贴图派生自代码绘制，不引入图片文件或网络请求；
+  - 色板切换（晴昼 / 夕阳 / 夜景）通过材质颜色与 `emissive` 驱动，贴图本身保持中性可复用。
+
+### 4.2 眼平关键件轻量倒角与分段优化
+
+只对**近景可见部位**提精，远处、高处、背景装饰继续维持低分段，禁止全场景无差别加面。
+
+- **轻量倒角 / 圆边**：
+  - 木箱（`makeCrate` / `buildCrateProp`）、窗框与窗套（`addWindow`）、门套、石阶踏步（`buildStairs`）、货卡车斗（`buildTruck`）、推车（`buildIceCreamCart`）边缘，改用：
+    - `RoundedBoxGeometry`（来自 `three/addons/geometries/RoundedBoxGeometry.js`，`segments: 2`），或
+    - 带小倒角的 `ExtrudeGeometry`（`bevelEnabled: true`，`bevelSize` / `bevelThickness` 取小值）；
+  - 消除刀切硬棱角，同时保持轮廓尺寸与 `Box3` 尺寸基本不变（倒角不得导致 `min.y ≠ 0` 或水平中心偏移超差）。
+- **曲面径向分段**：
+  - 街灯柱（`buildLamppost`）、木桶（`makeBarrel` / `buildBarrelProp`）、风车塔身（`buildWindmill`）、灯塔（`buildLighthouse`）与角色圆身（`js/assets/characters.js` 中的身体 / 头部 / 帽檐等）等近距离曲面，径向分段提高到 `16 ~ 24`；
+  - 保持圆润不露棱，但不要用 `64+` 分段或高细分球体堆面数；
+  - 建筑高处烟囱帽、屋顶小物、远景树木 / 灌木 / 岩石等继续沿用原有低分段。
+- **兼容性**：
+  - 上述优化不得改变主岛 `WORLD_CONFIG` 布局与既有观感，继续遵守第 2 节坐标铁律与 `normalizeAsset` 约定；
+  - 三角面增长保持克制：单件资产相对基线增长原则上不超过约 `1.5×`，优先把面数花在近景轮廓与倒角上。
+
+### 4.3 LOD 预留辅助：`createLODAsset`
+
+在 `js/helpers.js` 中预留并导出以下辅助函数（后续出现高细节建筑 / 角色变体时启用，当前先不强制所有资产接入）：
+
+```js
+export function createLODAsset(highGroup, lowGroup, switchDist = 14) { /* ... */ }
+```
+
+约定：
+
+- 使用 `THREE.LOD`：`lod.addLevel(highGroup, 0)`、`lod.addLevel(lowGroup, switchDist)`，默认 `switchDist = 14`（约等于第一视角近景与上帝视角的分界距离）。
+- 近距（≤ `switchDist`）显示高细节 `highGroup`（第一视角 / 眼平近景），远距显示低细节 `lowGroup`（上帝视角 / 远景），切换由 `THREE.LOD` 按相机距离自动无感完成。
+- 返回的资产对象仍须兼容统一 builder 契约：至少包含 `{ group: lod }`，如高 / 低模需要动画，`update(dt, elapsed)` 应同时驱动可见层或共享的 `highGroup` / `lowGroup` 动画引用；`placementOffset` / `placementRot` 由调用方按归一化规范提供。
+- `index.html` 与 `lab.html` 继续调用同一份 builder；`lab.html` 体检的 `Box3` / 网格数统计需能处理 `THREE.LOD`（只统计当前显示层级或按约定处理，避免把高低模尺寸叠加造成误报）。
+- `createLODAsset` 属于 `js/helpers.js` 共享文件改动，实际启用前须按 `AGENTS.md` 先汇报确认。
+
+---
+
+## 5. 验收截图规范
 
 每次精修完成后，必须使用正交相机 `lab.html` 与主岛实际页面进行核对，而不是只看代码。
 
-### 4.1 `lab.html`（单件验收）
+### 5.1 `lab.html`（单件验收）
 
 1. 在项目根目录执行 `python3 -m http.server 8000`，打开 `http://localhost:8000/lab.html`（不要用 `file://`）。
 2. 选中本次资产，确认控制台无报错。
@@ -113,7 +178,7 @@
 5. 动画资产播放 / 暂停检查一次，确认 `update(dt, elapsed)` 无跳变、无部件飞离。
 6. 用「保存当前视角截图（PNG）」导出关键视角，作为任务验收附件。
 
-### 4.2 主岛（整体验收）
+### 5.2 主岛（整体验收）
 
 1. 打开 `http://localhost:8000/index.html`，确认控制台无报错、场景正常启动。
 2. 检查本次资产在主岛中的位置、朝向、比例、与周围地形 / 道具的接触关系：无穿模、无浮空、无整体位移。
@@ -123,7 +188,7 @@
    - 记录三档截图或对比结论在任务汇报中。
 4. 若任务仅涉及单体资产且不改变主岛光照：仍须确认该资产在夕阳默认设置下观感与实验室一致。
 
-### 4.3 汇报口径
+### 5.3 汇报口径
 
 汇报时明确写出：
 
