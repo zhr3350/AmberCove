@@ -127,6 +127,37 @@
   #toast { position:fixed; left:50%; bottom:54px; transform:translate(-50%, 8px); z-index:30; padding:9px 16px; border-radius:999px; background:#18304a; color:#fff; font:600 12px/1 inherit; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; box-shadow:0 10px 28px rgba(10,30,56,.3); }
   #toast.show { opacity:1; transform:translate(-50%, 0); }
 
+  /* ---------- 批量工具：全量体检 / 对比拼图 ---------- */
+  #batchTools { padding:0 14px 10px; display:flex; flex-direction:column; gap:6px; }
+  #batchTools button { appearance:none; border:1px solid rgba(24,48,74,.12); background:rgba(255,255,255,.66); color:#23445f; font:700 12px/1 inherit; padding:9px 10px; border-radius:11px; cursor:pointer; transition:background .18s, filter .18s, transform .15s; white-space:nowrap; }
+  #batchTools button:hover { background:#fff; }
+  #batchTools button:active { transform:scale(.985); }
+  #batchTools button:disabled { opacity:.55; cursor:wait; }
+  #auditBtn { background:linear-gradient(135deg,#1d3f62,#2a5b86) !important; color:#fff !important; border:0 !important; box-shadow:0 6px 16px rgba(24,48,74,.2); }
+  #auditBtn:hover { filter:brightness(1.1); background:linear-gradient(135deg,#1d3f62,#2a5b86) !important; }
+  .sheet-row { display:flex; gap:6px; align-items:stretch; }
+  #sheetScope { flex:1.15; min-width:0; border:1px solid rgba(24,48,74,.12); border-radius:11px; background:rgba(255,255,255,.66); color:#2c4763; font:600 11px/1 inherit; padding:0 7px; outline:none; cursor:pointer; }
+  #sheetScope:focus { border-color:rgba(232,90,60,.55); box-shadow:0 0 0 2px rgba(232,90,60,.1); }
+  #sheetBtn { flex:1; }
+
+  /* ---------- 全量体检弹窗 ---------- */
+  #auditModal { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(10,24,44,.46); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); }
+  #auditModal.open { display:flex; }
+  .audit-card { width:min(1040px,100%); height:min(820px,calc(100vh - 48px)); display:flex; flex-direction:column; border-radius:20px; overflow:hidden; background:rgba(248,251,255,.97); border:1px solid rgba(255,255,255,.88); box-shadow:0 26px 78px rgba(8,24,48,.4); animation:pop .2s ease-out; }
+  @keyframes pop { from { opacity:0; transform:translateY(8px) scale(.985); } to { opacity:1; transform:none; } }
+  .audit-head { padding:15px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border-bottom:1px solid rgba(24,48,74,.09); background:rgba(255,255,255,.55); }
+  .audit-head h2 { margin:0; font-size:15px; letter-spacing:.08em; color:#132c45; font-weight:800; }
+  .audit-meta { margin-top:5px; font-size:11px; color:#5f7a92; line-height:1.45; }
+  .audit-actions { display:flex; gap:7px; flex-wrap:wrap; }
+  .audit-actions button { appearance:none; border:1px solid rgba(24,48,74,.14); background:rgba(255,255,255,.75); color:#294866; font:700 12px/1 inherit; padding:9px 12px; border-radius:10px; cursor:pointer; white-space:nowrap; transition:background .18s, transform .15s; }
+  .audit-actions button:hover { background:#fff; }
+  .audit-actions button:active { transform:scale(.98); }
+  #copyReportBtn { background:#18304a !important; color:#fff !important; border-color:#18304a !important; }
+  #copyReportBtn:hover { background:#234a70 !important; }
+  #markTweakBtn { background:rgba(245,158,11,.16) !important; color:var(--amber-text) !important; border-color:rgba(245,158,11,.45) !important; }
+  #markTweakBtn:hover { background:rgba(245,158,11,.24) !important; }
+  #auditReport { flex:1; margin:0; padding:16px 20px; overflow:auto; white-space:pre-wrap; word-break:break-word; font:500 12px/1.68 "SFMono-Regular",Consolas,"PingFang SC","Microsoft YaHei",monospace; color:#223e58; background:rgba(255,255,255,.55); outline:none; tab-size:2; }
+
   /* ---------- file:// 友好提示 ---------- */
   #fileNotice { display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; padding:24px; background:linear-gradient(160deg,#1f6fe5,#7cc5ff 55%,#ffd2a1); }
   .notice-card { max-width:560px; width:100%; background:rgba(255,255,255,.94); border-radius:22px; padding:30px 32px; box-shadow:0 24px 70px rgba(10,30,56,.32); color:#18304a; line-height:1.75; font-size:14px; }
@@ -192,6 +223,16 @@
   <div id="searchWrap">
     <input id="search" type="search" placeholder="搜索名称 / id / 关键词…" autocomplete="off" spellcheck="false">
   </div>
+  <div id="batchTools">
+    <button type="button" id="auditBtn" title="遍历全部资产，检查接地 / 居中 / 结构 / 背面空洞 / 阴影与重叠">🩺 全量体检</button>
+    <div class="sheet-row">
+      <select id="sheetScope" title="选择导出范围" aria-label="拼图导出范围">
+        <option value="category">当前分类</option>
+        <option value="todo">仅待修/需微调项</option>
+      </select>
+      <button type="button" id="sheetBtn" title="为范围内物品生成 正面 / 背面 / 斜45° 三视角对比拼图（每批最多 6 件）">🖼 导出拼图</button>
+    </div>
+  </div>
   <div id="catalogList"></div>
   <div class="catalog-foot">点击右侧状态标记循环切换：<b>待修 → 已过检 → 需微调</b>；验收状态保存在浏览器 localStorage。</div>
 </aside>
@@ -249,6 +290,24 @@
 <div id="stageHint">左键拖拽旋转 · 右键拖拽平移 · 滚轮缩放 · 管理台与主岛共享同一套资产工厂</div>
 <div id="toast"></div>
 
+<!-- 全量体检报告弹窗 -->
+<div id="auditModal" role="dialog" aria-modal="true" aria-labelledby="auditTitle">
+  <div class="audit-card">
+    <div class="audit-head">
+      <div>
+        <h2 id="auditTitle">🩺 全量体检报告</h2>
+        <div id="auditMeta" class="audit-meta">尚未运行</div>
+      </div>
+      <div class="audit-actions">
+        <button type="button" id="copyReportBtn">📋 一键复制报告</button>
+        <button type="button" id="markTweakBtn">🏷 超标项标记为需微调</button>
+        <button type="button" id="closeAuditBtn">关闭</button>
+      </div>
+    </div>
+    <pre id="auditReport">点击左侧「🩺 全量体检」开始检查…</pre>
+  </div>
+</div>
+
 <!-- file:// 直接打开时的友好提示 -->
 <div id="fileNotice" role="alert">
   <div class="notice-card">
@@ -277,5 +336,937 @@
 })();
 </script>
 <script type="module" src="js/lab.js" onerror="window.__labShowNotice && window.__labShowNotice()"></script>
+<script type="module">
+import * as THREE from 'three';
+import { ASSET_CATALOG, CATEGORY_META, getCatalogItem } from './js/registry.js';
+import {
+  PALETTES, windowMat, lampMat, bulbMat, TEX,
+  applySharedEmissives, applyPaletteToMaterial
+} from './js/palette.js';
+
+/* ============================================================
+ * 批量小工具（仅存在于 lab.html，不改动资产工厂）：
+ *  1) 🩺 全量体检 —— 遍历 ASSET_CATALOG，输出可复制 Markdown 报告
+ *  2) 🖼 导出拼图 —— 离屏正交渲染 正面/背面/斜45° 对比拼图 PNG
+ * ============================================================ */
+
+const REVIEW_KEY = 'ambercove-lab-review-v1';
+const STATES = ['pending', 'pass', 'tweak'];
+const STATE_LABELS = { pending: '待修', pass: '已过检', tweak: '需微调' };
+const STATE_TITLES = { pending: '待修（未检查 / 待修改）', pass: '已过检（验收通过）', tweak: '需微调（基本通过，小修）' };
+const SHARED_MATERIALS = new Set([windowMat, lampMat, bulbMat]);
+const SHARED_TEXTURES = new Set(Object.values(TEX));
+
+const FONT_SANS = '"Avenir Next","Trebuchet MS","PingFang SC","Microsoft YaHei",sans-serif';
+const FONT_MONO = '"SFMono-Regular",Consolas,"PingFang SC","Microsoft YaHei",monospace';
+const SHEET_TILE_W = 720, SHEET_TILE_H = 560, SHEET_GAP = 12, SHEET_PAD = 18, SHEET_HEADER = 64, SHEET_MAX = 6;
+
+/* ---------- 通用 ---------- */
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function nextFrame() { return new Promise(r => requestAnimationFrame(() => r())); }
+function fmtSigned(v, digits = 3) { return `${v >= 0 ? '+' : ''}${Number(v).toFixed(digits)}`; }
+function normalizeState(v) { return STATES.includes(v) ? v : 'pending'; }
+function readReview() {
+  try {
+    const obj = JSON.parse(localStorage.getItem(REVIEW_KEY) || '{}');
+    return obj && typeof obj === 'object' ? obj : {};
+  } catch (e) { return {}; }
+}
+function getState(id, rev = readReview()) { return normalizeState(rev[id]); }
+
+let toastTimer2 = 0;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer2);
+  toastTimer2 = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* ---------- 临时资产深度清理（几何体 / 非共享材质 / 非共享贴图） ---------- */
+function disposeAssetDeep(asset) {
+  if (!asset || !asset.group) return;
+  const geos = new Set(), mats = new Set(), texs = new Set();
+  const TEX_SLOTS = ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap'];
+  asset.group.traverse(o => {
+    if (o.geometry && !o.isSprite) geos.add(o.geometry);
+    const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of ms) {
+      if (!m) continue;
+      mats.add(m);
+      for (const slot of TEX_SLOTS) {
+        if (m[slot] && m[slot].isTexture) texs.add(m[slot]);
+      }
+      if (m.uniforms) {
+        for (const u of Object.values(m.uniforms)) {
+          if (u && u.value && u.value.isTexture) texs.add(u.value);
+        }
+      }
+    }
+  });
+  for (const g of geos) { try { g.dispose(); } catch (e) { /* ignore */ } }
+  for (const t of texs) { if (!SHARED_TEXTURES.has(t)) { try { t.dispose(); } catch (e) { /* ignore */ } } }
+  for (const m of mats) { if (!SHARED_MATERIALS.has(m)) { try { m.dispose(); } catch (e) { /* ignore */ } } }
+}
+
+/* ---------- 实体包围盒（忽略 excludeFromBounds 特效网格） ---------- */
+function computeSolidBox(root) {
+  const box = new THREE.Box3(), tmp = new THREE.Box3();
+  let has = false;
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry) return;
+    if (o.userData && o.userData.excludeFromBounds) return;
+    const geo = o.geometry;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (!geo.boundingBox) return;
+    tmp.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
+    if (tmp.isEmpty()) return;
+    if (!has) { box.copy(tmp); has = true; } else box.union(tmp);
+  });
+  if (!has) box.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0));
+  return { box, has };
+}
+
+/* ============================================================
+ * 1. 全量体检
+ * ============================================================ */
+let lastAuditResults = null;
+let lastReportText = '';
+let auditRunning = false;
+
+async function analyzeItem(item) {
+  const res = { item, issues: [], info: [], severity: 0, metrics: null };
+  let asset = null;
+  try {
+    asset = item.builder({}, { name: item.id, pos: [0, 0, 0], rot: 0, args: {} });
+    if (!asset || !asset.group) throw new Error('builder 未返回 { group }');
+    const root = asset.group;
+    root.position.set(0, 0, 0);
+    root.updateMatrixWorld(true);
+
+    const box = new THREE.Box3(), tmp = new THREE.Box3();
+    let hasBox = false;
+    let meshCount = 0, tris = 0, unnamed = 0;
+    const unnamedSamples = [];
+    let missCast = 0, missRecv = 0;
+    const shadowSample = [];
+    let backMeshes = 0;
+    const overlapMap = new Map();
+
+    root.traverse(o => {
+      if (!o.isMesh || !o.geometry) return;
+      meshCount++;
+      const geo = o.geometry;
+      const count = geo.index ? geo.index.count : (geo.attributes.position ? geo.attributes.position.count : 0);
+      tris += Math.floor(count / 3);
+      if (!o.name) {
+        unnamed++;
+        if (unnamedSamples.length < 3) unnamedSamples.push(o.parent && o.parent.name ? o.parent.name : '(root)');
+      }
+      if (o.userData && o.userData.excludeFromBounds) return;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      if (!geo.boundingBox) return;
+      tmp.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
+      if (tmp.isEmpty()) return;
+
+      if (!hasBox) { box.copy(tmp); hasBox = true; } else box.union(tmp);
+
+      const center = tmp.getCenter(new THREE.Vector3());
+      if (center.z < -0.1) backMeshes++;
+
+      // 阴影漏开粗检（跳过玻璃 / 半透明 / 加色 / Shader 特效）
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const isEffect = mats.some(m => m && (
+        m.isShaderMaterial === true ||
+        m.transparent === true ||
+        (m.opacity !== undefined && m.opacity < 1) ||
+        (m.blending !== undefined && m.blending !== THREE.NormalBlending)
+      ));
+      if (!isEffect) {
+        const label = o.name || '(unnamed)';
+        if (!o.castShadow) { missCast++; if (shadowSample.length < 4) shadowSample.push(`${label}:castShadow`); }
+        if (!o.receiveShadow) { missRecv++; if (shadowSample.length < 4) shadowSample.push(`${label}:receiveShadow`); }
+      }
+
+      // 完全同坐标同尺寸的重叠 Mesh（世界包围盒量化到 3 位小数）
+      const key = [tmp.min.x, tmp.min.y, tmp.min.z, tmp.max.x, tmp.max.y, tmp.max.z].map(v => v.toFixed(3)).join('|');
+      if (!overlapMap.has(key)) overlapMap.set(key, []);
+      overlapMap.get(key).push(o.name || '(unnamed)');
+    });
+
+    if (!hasBox) box.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0));
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const minY = box.min.y;
+    const offXZ = Math.hypot(center.x, center.z);
+    const overlapGroups = [...overlapMap.values()].filter(names => names.length > 1);
+
+    const metrics = {
+      width: size.x, depth: size.z, height: size.y,
+      minY, cx: center.x, cz: center.z, offXZ,
+      meshCount, tris, unnamed,
+      backMeshes, missCast, missRecv, shadowSample, overlapGroups
+    };
+    res.metrics = metrics;
+
+    // 1) 接地偏差
+    const expectedGround = /预期/.test(item.notes || '');
+    if (Math.abs(minY) > 0.02) {
+      const serious = Math.abs(minY) > 0.08;
+      res.issues.push({
+        level: serious ? 'serious' : 'warn',
+        autoMark: !expectedGround,
+        title: '接地偏差',
+        detail: `Box3.min.y = ${fmtSigned(minY)} m（阈值：> 0.02 警告，> 0.08 严重）` + (expectedGround ? '；备注声明为预期，不自动标记' : '')
+      });
+    }
+    // 2) 水平居中偏移
+    if (offXZ > 0.15) {
+      res.issues.push({
+        level: offXZ > 0.35 ? 'serious' : 'warn',
+        autoMark: true,
+        title: '水平居中偏移',
+        detail: `包围盒中心 (x = ${center.x.toFixed(3)}, z = ${center.z.toFixed(3)})，水平偏移 ${offXZ.toFixed(3)} m（阈值 > 0.15）`
+      });
+    }
+    // 3) 未命名子网格（提示信息）
+    if (unnamed > 0) {
+      res.info.push(`未命名子网格 ${unnamed} 个（父级示例：${unnamedSamples.join('、') || '(root)'}）`);
+    }
+    // 4) 建筑背面空洞粗检
+    if (item.category === 'buildings' && backMeshes <= 1) {
+      res.issues.push({
+        level: 'warn',
+        autoMark: true,
+        title: '疑似背面缺少窗门/装饰',
+        detail: `背面（z < -0.1）独立实体子网格仅 ${backMeshes} 个（阈值 <= 1）`
+      });
+    }
+    // 5) 阴影漏开
+    if (missCast > 0 || missRecv > 0) {
+      const parts = [];
+      if (missCast > 0) parts.push(`castShadow 未开启 ${missCast} 个`);
+      if (missRecv > 0) parts.push(`receiveShadow 未开启 ${missRecv} 个`);
+      res.issues.push({
+        level: 'warn',
+        autoMark: true,
+        title: '阴影标记漏开',
+        detail: `${parts.join('，')}（示例：${shadowSample.join('、')}）`
+      });
+    }
+    // 6) 完全重叠 Mesh
+    if (overlapGroups.length) {
+      const sample = overlapGroups.slice(0, 3).map(g => `[${g.join(' × ')}]`).join('；');
+      res.issues.push({
+        level: 'serious',
+        autoMark: true,
+        title: '疑似完全重叠 Mesh（Z-fighting）',
+        detail: `发现 ${overlapGroups.length} 组完全同坐标同尺寸的 Mesh：${sample}`
+      });
+    }
+
+    res.severity = res.issues.reduce((m, i) => Math.max(m, i.level === 'serious' ? 2 : 1), 0);
+  } catch (err) {
+    res.issues.push({
+      level: 'serious', autoMark: true, title: '构建异常',
+      detail: String(err && err.message ? err.message : err)
+    });
+    res.severity = 2;
+  } finally {
+    disposeAssetDeep(asset);
+  }
+  return res;
+}
+
+function mdCell(s) { return String(s).replace(/\|/g, '\\|').replace(/\n/g, ' '); }
+function sortResults(results) {
+  return [...results].sort((a, b) =>
+    (b.severity - a.severity) ||
+    (b.issues.length - a.issues.length) ||
+    a.item.id.localeCompare(b.item.id)
+  );
+}
+
+function buildMarkdownReport(results) {
+  const sorted = sortResults(results);
+  const c2 = sorted.filter(r => r.severity === 2).length;
+  const c1 = sorted.filter(r => r.severity === 1).length;
+  const c0 = sorted.filter(r => r.severity === 0).length;
+  const unnamedTotal = sorted.reduce((s, r) => s + ((r.metrics && r.metrics.unnamed) || 0), 0);
+  const lines = [];
+  lines.push('# AmberCove 单品全量体检报告');
+  lines.push('');
+  lines.push(`- 生成时间：${new Date().toLocaleString('zh-CN', { hour12: false })}`);
+  lines.push(`- 资产总数：${sorted.length} 件（🔴 严重 ${c2} · 🟠 警告 ${c1} · 🟢 通过 ${c0}）`);
+  lines.push(`- 未命名子网格合计：${unnamedTotal} 个`);
+  lines.push('- 判定阈值：接地偏差 |min.y| > 0.02 警告、> 0.08 严重；水平中心偏移 > 0.15 警告；建筑背面（z < -0.1）实体子网格 <= 1 提示疑似缺少装饰；另粗筛阴影漏开与完全重叠 Mesh。');
+  lines.push('- 排序：按严重度（严重 → 警告 → 通过），同级按问题数降序、id 升序。');
+  lines.push('');
+  lines.push('## 总览');
+  lines.push('');
+  lines.push('| 级别 | id | 中文名 | 分类 | 尺寸 宽×深×高 (m) | min.y (m) | 中心 (x, z) | Mesh | 三角面 | 未命名 | 问题 |');
+  lines.push('| --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | --- |');
+  for (const r of sorted) {
+    const m = r.metrics;
+    const lev = r.severity === 2 ? '🔴 严重' : r.severity === 1 ? '🟠 警告' : '🟢 通过';
+    const sizeTxt = m ? `${m.width.toFixed(2)} × ${m.depth.toFixed(2)} × ${m.height.toFixed(2)}` : '—';
+    const minTxt = m ? fmtSigned(m.minY, 3) : '—';
+    const centerTxt = m ? `${fmtSigned(m.cx, 2)}, ${fmtSigned(m.cz, 2)}` : '—';
+    const issueTxt = r.issues.length ? r.issues.map(i => i.title).join('；') : '—';
+    lines.push(`| ${lev} | \`${r.item.id}\` | ${mdCell(r.item.name)} | ${mdCell(CATEGORY_META[r.item.category]?.label || r.item.category)} | ${sizeTxt} | ${minTxt} | ${centerTxt} | ${m ? m.meshCount : '—'} | ${m ? m.tris : '—'} | ${m ? m.unnamed : '—'} | ${mdCell(issueTxt)} |`);
+  }
+  lines.push('');
+  lines.push('## 问题详情');
+  lines.push('');
+  const flagged = sorted.filter(r => r.issues.length);
+  if (!flagged.length) {
+    lines.push('全部资产未检出阈值超标项。');
+    lines.push('');
+  }
+  for (const r of flagged) {
+    const icon = r.severity === 2 ? '🔴' : r.severity === 1 ? '🟠' : '🟢';
+    lines.push(`### ${icon} \`${r.item.id}\` ${r.item.name}（${CATEGORY_META[r.item.category]?.label || r.item.category}）`);
+    const m = r.metrics;
+    if (m) {
+      let struct = `- 结构：${m.width.toFixed(2)} × ${m.depth.toFixed(2)} × ${m.height.toFixed(2)} m（宽×深×高）· Mesh ${m.meshCount} · 三角面 ${m.tris} · min.y ${fmtSigned(m.minY)} m · 水平中心偏移 ${m.offXZ.toFixed(3)} m · 未命名 ${m.unnamed}`;
+      if (r.item.category === 'buildings') struct += ` · 背面实体子网格 ${m.backMeshes}`;
+      lines.push(struct);
+    }
+    for (const iss of r.issues) {
+      lines.push(`- ${iss.level === 'serious' ? '严重' : '警告'} · **${iss.title}**：${iss.detail}`);
+    }
+    for (const inf of r.info) lines.push(`- 提示：${inf}`);
+    lines.push('');
+  }
+  const infoOnly = sorted.filter(r => !r.issues.length && r.info.length);
+  if (infoOnly.length) {
+    lines.push('## 其他提示（不影响通过判定）');
+    lines.push('');
+    for (const r of infoOnly) {
+      lines.push(`- \`${r.item.id}\` ${r.item.name}：${r.info.join('；')}`);
+    }
+    lines.push('');
+  }
+  lines.push('## 通过项（无阈值超标）');
+  lines.push('');
+  const pass = sorted.filter(r => r.severity === 0);
+  lines.push(pass.length ? pass.map(r => `\`${r.item.id}\` ${r.item.name}`).join('、') : '无');
+  lines.push('');
+  return lines.join('\n');
+}
+
+function openAuditModal() {
+  const modal = document.getElementById('auditModal');
+  modal.classList.add('open');
+}
+function closeAuditModal() {
+  document.getElementById('auditModal').classList.remove('open');
+}
+
+async function runFullAudit() {
+  if (auditRunning) return;
+  auditRunning = true;
+  const btn = document.getElementById('auditBtn');
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '🩺 体检中…';
+  const reportEl = document.getElementById('auditReport');
+  const metaEl = document.getElementById('auditMeta');
+  reportEl.textContent = '正在遍历 ASSET_CATALOG 并构建临时资产…';
+  metaEl.textContent = `0 / ${ASSET_CATALOG.length}`;
+  openAuditModal();
+  await nextFrame();
+
+  const t0 = performance.now();
+  const results = [];
+  try {
+    for (let i = 0; i < ASSET_CATALOG.length; i++) {
+      const item = ASSET_CATALOG[i];
+      metaEl.textContent = `正在体检 ${i + 1} / ${ASSET_CATALOG.length}：${item.id} ${item.name}`;
+      reportEl.textContent = `[${i + 1}/${ASSET_CATALOG.length}] 正在构建并检查 ${item.id} · ${item.name} …`;
+      await nextFrame();
+      const r = await analyzeItem(item);
+      results.push(r);
+    }
+    lastAuditResults = results;
+    lastReportText = buildMarkdownReport(results);
+    reportEl.textContent = lastReportText;
+    reportEl.scrollTop = 0;
+    const c2 = results.filter(r => r.severity === 2).length;
+    const c1 = results.filter(r => r.severity === 1).length;
+    const c0 = results.filter(r => r.severity === 0).length;
+    const ms = Math.round(performance.now() - t0);
+    metaEl.textContent = `${results.length} 件 · 🔴 严重 ${c2} · 🟠 警告 ${c1} · 🟢 通过 ${c0} · 耗时 ${ms} ms（临时资产已全部 dispose）`;
+  } catch (err) {
+    console.error('[Audit] 全量体检失败:', err);
+    reportEl.textContent = `体检失败：${err && err.message ? err.message : err}`;
+    metaEl.textContent = '体检异常终止';
+  } finally {
+    auditRunning = false;
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
+async function copyAuditReport() {
+  const text = lastReportText || document.getElementById('auditReport').textContent || '';
+  if (!text || !lastReportText) { showToast('请先运行「🩺 全量体检」'); return; }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error('clipboard API unavailable');
+    }
+    showToast('已复制 Markdown 体检报告');
+  } catch (err) {
+    // 回退：隐藏 textarea + execCommand
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      showToast(ok ? '已复制 Markdown 体检报告' : '复制失败，请手动全选报告文本复制');
+    } catch (e2) {
+      showToast('复制失败，请手动全选报告文本复制');
+    }
+  }
+}
+
+/* ---------- 验收状态同步（与 js/lab.js 的 localStorage 数据保持一致） ---------- */
+function applyStateToButton(btn, st) {
+  const cls = 'state-btn ' + st;
+  const label = STATE_LABELS[st];
+  const title = STATE_TITLES[st] + '（点击循环切换：待修 → 已过检 → 需微调）';
+  if (btn.className !== cls) btn.className = cls;
+  if (btn.textContent !== label) btn.textContent = label;
+  if (btn.title !== title) btn.title = title;
+}
+let syncingState = false;
+function syncRowsFromStorage(rev) {
+  document.querySelectorAll('.asset-row').forEach(row => {
+    const btn = row.querySelector('.state-btn');
+    if (!btn) return;
+    applyStateToButton(btn, getState(row.dataset.id, rev));
+  });
+}
+function syncProgressFromStorage(rev) {
+  const el = document.getElementById('progress');
+  if (!el) return;
+  const total = ASSET_CATALOG.length;
+  const pass = ASSET_CATALOG.filter(it => getState(it.id, rev) === 'pass').length;
+  const txt = `已过检 ${pass} / ${total}`;
+  if (el.textContent !== txt) el.textContent = txt;
+}
+function syncCurrentBadgeFromStorage(rev) {
+  const id = (document.getElementById('assetId')?.textContent || '').split('·')[0].trim();
+  if (!getCatalogItem(id)) return;
+  const st = getState(id, rev);
+  const badge = document.querySelector('#assetBadges .state-badge');
+  if (!badge) return;
+  const cls = 'badge state-badge ' + st;
+  if (badge.className !== cls) badge.className = cls;
+  if (badge.textContent !== STATE_LABELS[st]) badge.textContent = STATE_LABELS[st];
+}
+function syncAllFromStorage() {
+  const rev = readReview();
+  syncingState = true;
+  try {
+    syncRowsFromStorage(rev);
+    syncProgressFromStorage(rev);
+    syncCurrentBadgeFromStorage(rev);
+    refreshScopeLabel();
+  } finally { syncingState = false; }
+}
+
+function autoMarkTweaks() {
+  if (!lastAuditResults) { showToast('请先运行「🩺 全量体检」'); return; }
+  const review = readReview();
+  let marked = 0, keptPass = 0, alreadyTweak = 0;
+  for (const r of lastAuditResults) {
+    const needs = r.issues.some(i => i.autoMark !== false);
+    if (!needs) continue;
+    const cur = getState(r.item.id, review);
+    if (cur === 'pass') { keptPass++; continue; }
+    if (cur === 'tweak') { alreadyTweak++; continue; }
+    review[r.item.id] = 'tweak';
+    marked++;
+  }
+  try { localStorage.setItem(REVIEW_KEY, JSON.stringify(review)); } catch (e) { /* ignore */ }
+  syncAllFromStorage();
+  const btn = document.getElementById('markTweakBtn');
+  const old = '🏷 超标项标记为需微调';
+  btn.textContent = '✅ 已标记';
+  setTimeout(() => { btn.textContent = old; }, 1500);
+  const parts = [`新标记 ${marked} 项为「需微调」`];
+  if (alreadyTweak) parts.push(`已有 ${alreadyTweak} 项为需微调`);
+  if (keptPass) parts.push(`保留 ${keptPass} 项「已过检」`);
+  showToast(parts.join('，'));
+}
+
+/* ============================================================
+ * 2. 导出对比拼图 Contact Sheet
+ * ============================================================ */
+let sheetBusy = false;
+let lastCategory = 'buildings';
+
+function currentLightMode() {
+  const b = document.querySelector('#lightGroup button.active');
+  return b && PALETTES[b.dataset.light] ? b.dataset.light : 'sunset';
+}
+function getActiveCategory() {
+  const row = document.querySelector('.asset-row.active');
+  if (row) {
+    const it = getCatalogItem(row.dataset.id);
+    if (it) { lastCategory = it.category; return it.category; }
+  }
+  return lastCategory;
+}
+function refreshScopeLabel() {
+  const sel = document.getElementById('sheetScope');
+  if (!sel) return;
+  const opt = sel.querySelector('option[value="category"]');
+  if (opt) {
+    const cat = getActiveCategory();
+    const txt = `当前分类（${CATEGORY_META[cat]?.label || cat}）`;
+    if (opt.textContent !== txt) opt.textContent = txt;
+  }
+}
+function getSheetItems(scope) {
+  if (scope === 'todo') {
+    const rev = readReview();
+    return ASSET_CATALOG.filter(it => {
+      const st = getState(it.id, rev);
+      return st === 'pending' || st === 'tweak';
+    });
+  }
+  const cat = getActiveCategory();
+  return ASSET_CATALOG.filter(it => it.category === cat);
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+function drawSheetRowLabel(ctx, item, minY, x, y) {
+  const title = `${item.id} · ${item.name}`;
+  const minTxt = `min.y ${fmtSigned(minY, 3)} m`;
+  let titleSize = 24, minSize = 20, padX = 16, gap = 14, pillH = 44;
+  ctx.font = `800 ${titleSize}px ${FONT_SANS}`;
+  let wTitle = ctx.measureText(title).width;
+  ctx.font = `700 ${minSize}px ${FONT_MONO}`;
+  let wMin = ctx.measureText(minTxt).width;
+  const maxW = 3 * SHEET_TILE_W + 2 * SHEET_GAP - 20;
+  if (padX * 2 + wTitle + gap + wMin > maxW) {
+    const scale = Math.max(0.62, (maxW - padX * 2 - gap - wMin) / Math.max(1, wTitle));
+    titleSize = Math.floor(titleSize * scale);
+    minSize = Math.floor(minSize * Math.max(0.82, scale));
+    ctx.font = `800 ${titleSize}px ${FONT_SANS}`;
+    wTitle = ctx.measureText(title).width;
+    ctx.font = `700 ${minSize}px ${FONT_MONO}`;
+    wMin = ctx.measureText(minTxt).width;
+  }
+  const pillW = Math.min(maxW, Math.ceil(padX * 2 + wTitle + gap + wMin));
+  ctx.fillStyle = 'rgba(8,20,36,.78)';
+  roundRectPath(ctx, x, y, pillW, pillH, 13);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.16)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.font = `800 ${titleSize}px ${FONT_SANS}`;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(title, x + padX, y + pillH / 2 + 1);
+  ctx.font = `700 ${minSize}px ${FONT_MONO}`;
+  ctx.fillStyle = Math.abs(minY) > 0.02 ? '#ffd27a' : '#a9e7c3';
+  ctx.fillText(minTxt, x + padX + wTitle + gap, y + pillH / 2 + 1);
+}
+
+function drawViewBadge(ctx, text, tileX, tileY) {
+  const size = 17, h = 30, padX = 12;
+  ctx.font = `700 ${size}px ${FONT_SANS}`;
+  const tw = ctx.measureText(text).width;
+  const w = Math.ceil(tw + padX * 2);
+  const x = tileX + SHEET_TILE_W - 12 - w;
+  const y = tileY + SHEET_TILE_H - 12 - h;
+  ctx.fillStyle = 'rgba(8,20,36,.72)';
+  roundRectPath(ctx, x, y, w, h, 15);
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#eaf3ff';
+  ctx.fillText(text, x + padX, y + h / 2 + 1);
+}
+
+function makeSheetSkyMaterial() {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false,
+    uniforms: {
+      uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() },
+      uHorizon: { value: new THREE.Color() }, uBottom: { value: new THREE.Color() }
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uTop, uMid, uHorizon, uBottom;
+      varying vec3 vDir;
+      void main() {
+        float v = normalize(vDir).y * 0.5 + 0.5;
+        vec3 col = mix(uBottom, uHorizon, smoothstep(0.0, 0.24, v));
+        col = mix(col, uMid, smoothstep(0.24, 0.54, v));
+        col = mix(col, uTop, smoothstep(0.54, 0.96, v));
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 5000);
+}
+
+async function exportContactSheet() {
+  if (sheetBusy) return;
+  const scopeSel = document.getElementById('sheetScope');
+  const scope = scopeSel ? scopeSel.value : 'category';
+  const scopeCat = getActiveCategory();
+  const items = getSheetItems(scope);
+  if (!items.length) {
+    showToast(scope === 'todo' ? '没有「待修 / 需微调」项可导出' : '当前分类没有物品可导出');
+    return;
+  }
+  const btn = document.getElementById('sheetBtn');
+  const oldLabel = btn.textContent;
+  sheetBusy = true;
+  btn.disabled = true;
+  btn.textContent = `🖼 生成中… 0/${items.length}`;
+  const batches = [];
+  for (let i = 0; i < items.length; i += SHEET_MAX) batches.push(items.slice(i, i + SHEET_MAX));
+  const mode = currentLightMode();
+  const p = PALETTES[mode];
+  const prevEmissive = {
+    window: windowMat.emissiveIntensity,
+    lamp: lampMat.emissiveIntensity,
+    bulb: bulbMat.emissiveIntensity
+  };
+
+  let offRenderer = null;
+  let offScene = null;
+  let skyMesh = null, skyMat = null;
+  const VIEWS = [
+    { label: '正面 (+Z)', dir: new THREE.Vector3(0, 0, 1) },
+    { label: '背面 (-Z)', dir: new THREE.Vector3(0, 0, -1) },
+    { label: '斜 45°', dir: new THREE.Vector3(1, 0.85, 1).normalize() }
+  ];
+
+  try {
+    offRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    offRenderer.setPixelRatio(1);
+    offRenderer.setSize(SHEET_TILE_W, SHEET_TILE_H, false);
+    offRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    offRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    offRenderer.toneMappingExposure = p.exposure;
+
+    offScene = new THREE.Scene();
+    skyMat = makeSheetSkyMaterial();
+    skyMat.uniforms.uTop.value.set(p.skyTop);
+    skyMat.uniforms.uMid.value.set(p.skyMid);
+    skyMat.uniforms.uHorizon.value.set(p.skyHorizon);
+    skyMat.uniforms.uBottom.value.set(p.skyBottom);
+    skyMesh = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), skyMat);
+    skyMesh.name = 'contactsheet-sky';
+    skyMesh.frustumCulled = false;
+    skyMesh.renderOrder = -100;
+    offScene.add(skyMesh);
+
+    const hemi = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, p.hemiIntensity);
+    const amb = new THREE.AmbientLight('#9cb8ff', p.ambient);
+    const sun = new THREE.DirectionalLight(p.sunColor, p.sunIntensity);
+    const sunDir = new THREE.Vector3(p.sunDir[0], p.sunDir[1], p.sunDir[2]).normalize();
+    sun.position.copy(sunDir).multiplyScalar(80);
+    sun.target.position.set(0, 0, 0);
+    offScene.add(hemi, amb, sun, sun.target);
+
+    // 临时按所选光照更新共享自发光材质（导出结束后在 finally 中恢复）
+    applySharedEmissives(p);
+
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 2000);
+    const scopeLabel = scope === 'todo'
+      ? '仅待修 / 需微调项'
+      : `当前分类：${CATEGORY_META[scopeCat]?.label || scopeCat}`;
+
+    for (let bi = 0; bi < batches.length; bi++) {
+      const batch = batches[bi];
+      btn.textContent = `🖼 生成中… ${bi * SHEET_MAX}/${items.length}`;
+      await nextFrame();
+
+      const sheetW = SHEET_PAD * 2 + 3 * SHEET_TILE_W + 2 * SHEET_GAP;
+      const sheetH = SHEET_HEADER + SHEET_PAD * 2 + batch.length * SHEET_TILE_H + (batch.length - 1) * SHEET_GAP;
+      const sheet = document.createElement('canvas');
+      sheet.width = sheetW;
+      sheet.height = sheetH;
+      const ctx = sheet.getContext('2d');
+      ctx.fillStyle = '#0f1c2e';
+      ctx.fillRect(0, 0, sheetW, sheetH);
+
+      // 顶部标题条
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.font = `800 24px ${FONT_SANS}`;
+      ctx.fillStyle = 'rgba(255,255,255,.92)';
+      ctx.fillText(`AmberCove 对比拼图 · ${scopeLabel} · ${p.label}光照 · 批次 ${bi + 1}/${batches.length}`, SHEET_PAD, SHEET_HEADER / 2 + 2);
+      ctx.font = `600 16px ${FONT_SANS}`;
+      ctx.fillStyle = 'rgba(255,255,255,.56)';
+      ctx.textAlign = 'right';
+      ctx.fillText(`共 ${items.length} 件 · 每批最多 ${SHEET_MAX} 件 · 三视角：正面 +Z / 背面 -Z / 斜 45°`, sheetW - SHEET_PAD, SHEET_HEADER / 2 + 2);
+      ctx.textAlign = 'left';
+
+      for (let ri = 0; ri < batch.length; ri++) {
+        const item = batch[ri];
+        const rowX = SHEET_PAD;
+        const rowY = SHEET_HEADER + SHEET_PAD + ri * (SHEET_TILE_H + SHEET_GAP);
+        let asset = null;
+        try {
+          asset = item.builder({}, { name: item.id, pos: [0, 0, 0], rot: 0, args: {} });
+          if (!asset || !asset.group) throw new Error('builder 未返回 { group }');
+          const root = asset.group;
+          root.position.set(0, 0, 0);
+          offScene.add(root);
+          root.updateMatrixWorld(true);
+          root.traverse(o => {
+            if (!o.isMesh && !o.isSprite) return;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) { if (m) applyPaletteToMaterial(m, p); }
+          });
+
+          const { box } = computeSolidBox(root);
+          const size = box.getSize(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
+          const radius = Math.max(0.18, size.length() / 2);
+          const minY = box.min.y;
+          const halfH = radius * 1.12;
+          const aspect = SHEET_TILE_W / SHEET_TILE_H;
+          camera.left = -halfH * aspect;
+          camera.right = halfH * aspect;
+          camera.top = halfH;
+          camera.bottom = -halfH;
+          camera.near = 0.01;
+          camera.far = 2000;
+          camera.updateProjectionMatrix();
+
+          for (let vi = 0; vi < VIEWS.length; vi++) {
+            const view = VIEWS[vi];
+            const tileX = rowX + vi * (SHEET_TILE_W + SHEET_GAP);
+            camera.up.set(0, 1, 0);
+            camera.position.copy(center).addScaledVector(view.dir, radius * 4 + 4);
+            camera.lookAt(center);
+            camera.updateMatrixWorld();
+            // 每个视角都让主光跟随相机一侧，避免背面视角变成死黑剪影
+            const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), view.dir);
+            if (right.lengthSq() > 1e-6) right.normalize();
+            sun.position.copy(center)
+              .addScaledVector(view.dir, 45)
+              .addScaledVector(right, 22)
+              .add(new THREE.Vector3(0, 42, 0));
+            sun.target.position.copy(center);
+            sun.target.updateMatrixWorld();
+            offRenderer.render(offScene, camera);
+
+            ctx.save();
+            roundRectPath(ctx, tileX, rowY, SHEET_TILE_W, SHEET_TILE_H, 12);
+            ctx.clip();
+            ctx.drawImage(offRenderer.domElement, tileX, rowY, SHEET_TILE_W, SHEET_TILE_H);
+            ctx.restore();
+            ctx.strokeStyle = 'rgba(255,255,255,.14)';
+            ctx.lineWidth = 1.5;
+            roundRectPath(ctx, tileX + 0.75, rowY + 0.75, SHEET_TILE_W - 1.5, SHEET_TILE_H - 1.5, 12);
+            ctx.stroke();
+            drawViewBadge(ctx, view.label, tileX, rowY);
+          }
+          drawSheetRowLabel(ctx, item, minY, rowX + 12, rowY + 12);
+          btn.textContent = `🖼 生成中… ${Math.min(items.length, bi * SHEET_MAX + ri + 1)}/${items.length}`;
+        } catch (err) {
+          console.error('[ContactSheet] 单件渲染失败:', item.id, err);
+          ctx.fillStyle = 'rgba(150,32,32,.85)';
+          roundRectPath(ctx, rowX, rowY, 3 * SHEET_TILE_W + 2 * SHEET_GAP, SHEET_TILE_H, 12);
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.font = `700 22px ${FONT_SANS}`;
+          ctx.fillText(`${item.id} · ${item.name} 渲染失败：${err && err.message ? err.message : err}`, rowX + 24, rowY + 44);
+        } finally {
+          if (asset && asset.group) {
+            if (asset.group.parent === offScene) offScene.remove(asset.group);
+            disposeAssetDeep(asset);
+          }
+        }
+      }
+
+      const blob = await new Promise(resolve => sheet.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('拼图画布 toBlob 返回空');
+      const catSlug = scope === 'todo' ? 'todo' : scopeCat;
+      const fname = `ambercove-contact-${catSlug}-${String(bi + 1).padStart(2, '0')}.png`;
+      downloadBlob(blob, fname);
+      await sleep(260);
+    }
+    showToast(batches.length > 1
+      ? `已导出 ${batches.length} 张拼图（共 ${items.length} 件）`
+      : `已导出对比拼图（${items.length} 件）`);
+  } catch (err) {
+    console.error('[ContactSheet] 导出失败:', err);
+    showToast('拼图导出失败：' + (err && err.message ? err.message : err));
+  } finally {
+    // 恢复共享自发光材质
+    windowMat.emissiveIntensity = prevEmissive.window;
+    lampMat.emissiveIntensity = prevEmissive.lamp;
+    bulbMat.emissiveIntensity = prevEmissive.bulb;
+    // 清理离屏场景与渲染器（主转台 renderer / scene / camera / OrbitControls 全程未触碰）
+    if (skyMesh) {
+      if (skyMesh.parent) skyMesh.parent.remove(skyMesh);
+      if (skyMesh.geometry) skyMesh.geometry.dispose();
+      skyMesh = null;
+    }
+    if (skyMat) { skyMat.dispose(); skyMat = null; }
+    if (offScene) {
+      offScene.traverse(o => {
+        if (o.geometry && !o.isSprite) { try { o.geometry.dispose(); } catch (e) { /* ignore */ } }
+        const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+        for (const m of ms) { if (m && !SHARED_MATERIALS.has(m)) { try { m.dispose(); } catch (e) { /* ignore */ } } }
+      });
+      offScene.clear();
+      offScene = null;
+    }
+    if (offRenderer) {
+      try { offRenderer.dispose(); } catch (e) { /* ignore */ }
+      try { if (offRenderer.forceContextLoss) offRenderer.forceContextLoss(); } catch (e) { /* ignore */ }
+      offRenderer = null;
+    }
+    sheetBusy = false;
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+    syncAllFromStorage();
+  }
+}
+
+/* ============================================================
+ * 3. 事件绑定 & 与 js/lab.js 的状态桥接
+ * ============================================================ */
+function bindTools() {
+  const auditBtn = document.getElementById('auditBtn');
+  const sheetBtn = document.getElementById('sheetBtn');
+  const copyBtn = document.getElementById('copyReportBtn');
+  const markBtn = document.getElementById('markTweakBtn');
+  const closeBtn = document.getElementById('closeAuditBtn');
+  const scopeSel = document.getElementById('sheetScope');
+  const modal = document.getElementById('auditModal');
+
+  if (auditBtn) auditBtn.addEventListener('click', runFullAudit);
+  if (sheetBtn) sheetBtn.addEventListener('click', exportContactSheet);
+  if (copyBtn) copyBtn.addEventListener('click', copyAuditReport);
+  if (markBtn) markBtn.addEventListener('click', autoMarkTweaks);
+  if (closeBtn) closeBtn.addEventListener('click', closeAuditModal);
+  if (modal) modal.addEventListener('click', e => { if (e.target === modal) closeAuditModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal && modal.classList.contains('open')) closeAuditModal();
+  });
+  if (scopeSel) scopeSel.addEventListener('focus', refreshScopeLabel);
+  refreshScopeLabel();
+
+  // 捕获阶段接管目录里的状态按钮：以 localStorage 为唯一真值源循环切换
+  document.addEventListener('click', e => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target) return;
+    const mainBtn = target.closest('.asset-main');
+    if (mainBtn) {
+      const row = mainBtn.closest('.asset-row');
+      if (row) {
+        const it = getCatalogItem(row.dataset.id);
+        if (it) {
+          lastCategory = it.category;
+          setTimeout(refreshScopeLabel, 0);
+        }
+      }
+      return;
+    }
+    const btn = target.closest('.state-btn');
+    const row = btn && btn.closest('.asset-row');
+    if (!btn || !row) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    const id = row.dataset.id;
+    const rev = readReview();
+    const cur = getState(id, rev);
+    const next = STATES[(STATES.indexOf(cur) + 1) % STATES.length];
+    rev[id] = next;
+    try { localStorage.setItem(REVIEW_KEY, JSON.stringify(rev)); } catch (err) { /* ignore */ }
+    applyStateToButton(btn, next);
+    syncProgressFromStorage(rev);
+    syncCurrentBadgeFromStorage(rev);
+  }, true);
+
+  // 监听 js/lab.js 的局部重渲染（搜索 / 折叠 / 切换物品），把状态同步回 localStorage 真值
+  const catalogList = document.getElementById('catalogList');
+  if (catalogList) {
+    new MutationObserver(() => {
+      if (syncingState) return;
+      syncingState = true;
+      try {
+        const rev = readReview();
+        syncRowsFromStorage(rev);
+        syncCurrentBadgeFromStorage(rev);
+        refreshScopeLabel();
+      } finally { syncingState = false; }
+    }).observe(catalogList, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  }
+  const badges = document.getElementById('assetBadges');
+  if (badges) {
+    new MutationObserver(() => {
+      if (syncingState) return;
+      syncingState = true;
+      try { syncCurrentBadgeFromStorage(readReview()); } finally { syncingState = false; }
+    }).observe(badges, { childList: true, subtree: true });
+  }
+  const progress = document.getElementById('progress');
+  if (progress) {
+    new MutationObserver(() => {
+      if (syncingState) return;
+      syncingState = true;
+      try { syncProgressFromStorage(readReview()); } finally { syncingState = false; }
+    }).observe(progress, { childList: true, characterData: true, subtree: true });
+  }
+}
+
+bindTools();
+</script>
 </body>
 </html>
