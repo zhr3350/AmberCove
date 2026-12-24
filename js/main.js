@@ -10,7 +10,7 @@ import { findCatalogItemBySceneType, getCatalogItem } from './registry.js';
  * ============================================================ */
 let scene, camera, renderer, controls, composer = null, bloomPass = null, postReady = false;
 let skyMat, waterMat, cloudMats = [];
-let sunLight, hemiLight, ambientLight, lighthouseRefs = null;
+let sunLight, hemiLight, ambientLight, fillLight = null, lighthouseRefs = null;
 let gridHelper, axesHelper;
 let currentPalette = 'sunset';
 let elapsed = 0, lastFrame = 0, rafId = 0;
@@ -33,6 +33,7 @@ function initRenderer() {
   stage.appendChild(renderer.domElement);
 
   scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(PALETTES.sunset.fogTint, 48, 140);
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
   camera.position.copy(view.pos);
   updateCameraFrustum();
@@ -147,6 +148,15 @@ function initLights() {
   scene.add(sunLight);
   scene.add(sunLight.target);
   sunLight.target.position.set(0, 0.8, 0);
+
+  // 背向冷调补光（不投影）：提亮 -Z 背面悬崖与岩壁的暗部
+  fillLight = new THREE.DirectionalLight('#9fb6ff', 0.6);
+  fillLight.name = 'back-cool-fill';
+  fillLight.castShadow = false;
+  fillLight.position.set(-10, 9, -16);
+  fillLight.target.position.set(0, 1.5, 0.5);
+  scene.add(fillLight);
+  scene.add(fillLight.target);
 }
 
 function initGridHelpers() {
@@ -393,6 +403,10 @@ function createEntry(entry) {
   obj.rotation.y = rot + (asset.placementRot || 0);
   obj.userData.baseY = obj.position.y;
   obj.userData.phase = Math.abs(p[0]) * 1.3 + p[2];
+  // 主岛按需隐藏多余装饰（不影响管理台单品造型）
+  if (entry.type === 'ice-cream' && entry.args && entry.args.hideUmbrella) {
+    obj.traverse(o => { if (o.isMesh && /^umbrella-/.test(o.name)) o.visible = false; });
+  }
   world.add(obj);
   pickables.push(obj);
 
@@ -400,9 +414,29 @@ function createEntry(entry) {
 
   if (asset.update && !asset.worldDriven) actors.push({ type: 'local', asset });
   if (entry.type === 'sailboat' || entry.type === 'tugboat') {
-    actors.push({ type: 'boat', kind: entry.type === 'tugboat' ? 'tug' : 'sail', obj, body: asset.refs.body, path: entry.args.path, funnelLocal: asset.refs.funnelLocal });
+    const path = entry.args && entry.args.path || {};
+    let curve = null;
+    if (Array.isArray(path.points) && path.points.length >= 4) {
+      curve = new THREE.CatmullRomCurve3(path.points.map(pt => new THREE.Vector3(pt[0], 0, pt[1])), true, 'catmullrom', 0.5);
+    }
+    actors.push({
+      type: 'boat', kind: entry.type === 'tugboat' ? 'tug' : 'sail', obj, body: asset.refs.body,
+      path, curve, duration: path.duration || 26, phase: path.phase || 0, funnelLocal: asset.refs.funnelLocal
+    });
   } else if (entry.type === 'gull') {
     actors.push({ type: 'gull', obj, bank: asset.refs.bank, wingL: asset.refs.wingL, wingR: asset.refs.wingR, args: entry.args });
+  } else if (entry.type === 'truck') {
+    const route = (entry.args && entry.args.route) || {};
+    const pts = Array.isArray(route.points) ? route.points : [];
+    const ty = route.y ?? p[1];
+    const curve = pts.length >= 2
+      ? new THREE.CatmullRomCurve3(pts.map(pt => new THREE.Vector3(pt[0], ty, pt[1])), false, 'catmullrom', 0.5)
+      : new THREE.CatmullRomCurve3([new THREE.Vector3(p[0], ty, p[2])], false, 'catmullrom', 0.5);
+    const startTan = curve.getTangentAt(0.02);
+    actors.push({
+      type: 'truck', obj, curve, y: ty, speed: route.speed ?? 0.62, turnDur: route.turnDur ?? 1.8,
+      u: 0.18, dir: 1, yaw: Math.atan2(startTan.x, startTan.z), turn: 0, fromYaw: 0, toYaw: 0
+    });
   }
   const smokeAnchors = asset.smokeAnchors || obj.userData.smokeAnchors || [];
   smokeAnchors.forEach((local, i) => actors.push({
@@ -432,24 +466,61 @@ function createCharacterEntry(entry) {
   world.add(obj);
   pickables.push(obj);
   if (asset.update && !asset.worldDriven) actors.push({ type: 'local', asset });
+  actors.push({ type: 'character', obj, baseRot: rot, phase: Math.abs(p[0]) * 0.73 + p[2] * 0.41 });
   return obj;
 }
 
 /* ============================================================
  * 4. CLOUDS（同样走资产目录的 cloud builder）/ PARTICLE POOLS
  * ============================================================ */
+const cloudEntries = [];
+let cloudBaseCamAz = 0;
 function buildClouds() {
   const item = findCatalogItemBySceneType('cloud');
+  camera.updateMatrixWorld(true);
+  const right0 = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up0 = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const back0 = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
+  cloudBaseCamAz = Math.atan2(back0.x, back0.z);
   WORLD_CONFIG.skyClouds.forEach((c, ci) => {
-    const asset = item.builder({ seed: c.seed, scale: c.scale, warm: c.warm }, { name: `cloud-${ci + 1}` });
+    const asset = item.builder({ seed: c.seed, scale: c.scale, warm: c.warm, flat: c.flat ?? 0.5 }, { name: `cloud-${ci + 1}` });
     const g = asset.group;
     g.name = `cumulus-cloud-${ci + 1}`;
     g.position.fromArray(c.pos);
+    const rel = new THREE.Vector3().fromArray(c.pos).sub(controls.target);
     cloudMats.push(asset.refs.cloudMat);
+    cloudEntries.push({
+      group: g,
+      right: rel.dot(right0),
+      up: rel.dot(up0),
+      depth: Math.max(14, -rel.dot(back0)),
+      relRot: g.rotation.y - cloudBaseCamAz,
+      scale: c.scale,
+      phase: ci * 1.37
+    });
     g.userData.pickName = `cloud-${ci + 1}`; g.userData.configType = 'cloud';
     pickables.push(g);
     scene.add(g);
   });
+}
+// 云团锚定在相机空间中（位于岛体后方深度）：任意水平/垂直旋转都保持天空构图且绝不低于岛体前景遮挡
+const _cldRight = new THREE.Vector3(), _cldUp = new THREE.Vector3(), _cldBack = new THREE.Vector3();
+function updateClouds(time) {
+  if (!cloudEntries.length) return;
+  camera.updateMatrixWorld();
+  _cldRight.setFromMatrixColumn(camera.matrixWorld, 0);
+  _cldUp.setFromMatrixColumn(camera.matrixWorld, 1);
+  _cldBack.setFromMatrixColumn(camera.matrixWorld, 2);
+  const camAz = Math.atan2(_cldBack.x, _cldBack.z);
+  const t = controls.target;
+  for (const c of cloudEntries) {
+    const bob = Math.sin(time * 0.45 + c.phase) * 0.06 * c.scale;
+    c.group.position.copy(t)
+      .addScaledVector(_cldRight, c.right)
+      .addScaledVector(_cldUp, c.up + bob)
+      .addScaledVector(_cldBack, -c.depth);
+    c.group.rotation.y = camAz + c.relRot + Math.sin(time * 0.22 + c.phase) * 0.05;
+  }
 }
 
 const particlePools = {};
@@ -508,6 +579,11 @@ function updateActors(dt, time) {
   for (const ac of actors) {
     if (ac.type === 'local') {
       ac.asset.update(dt, time);
+    } else if (ac.type === 'character') {
+      // 轻柔站姿微晃 + 偶尔转身张望
+      const t = time * 0.32 + ac.phase;
+      const glance = Math.pow(Math.max(0, Math.sin(t)), 6);
+      ac.obj.rotation.y = ac.baseRot + Math.sin(time * 0.55 + ac.phase) * 0.035 + glance * Math.sin(time * 1.1 + ac.phase * 2.0) * 0.42;
     } else if (ac.type === 'gull') {
       const A = ac.args, ang = time * A.speed + A.phase;
       const x = A.center[0] + Math.cos(ang) * A.radius, z = A.center[2] + Math.sin(ang) * A.radius;
@@ -515,51 +591,92 @@ function updateActors(dt, time) {
       ac.obj.position.set(x, y, z);
       const dx = -Math.sin(ang) * A.radius * A.speed, dz = Math.cos(ang) * A.radius * A.speed;
       ac.obj.rotation.y = Math.atan2(dx, dz);
-      ac.bank.rotation.z = Math.sin(time * 0.8 + A.phase) * 0.12 + (A.speed > 0 ? 0.2 : -0.2);
-      ac.bank.rotation.x = Math.sin(time * 1.1 + A.phase) * 0.035;
-      const flap = Math.sin(time * 5.6 + A.phase * 2.0) * 0.46 + 0.14;
+      ac.bank.rotation.z = Math.sin(time * 0.8 + A.phase) * 0.10 + (A.speed > 0 ? 0.18 : -0.18);
+      ac.bank.rotation.x = Math.sin(time * 1.1 + A.phase) * 0.03;
+      const flap = Math.sin(time * 5.2 + A.phase * 2.0) * 0.32 + 0.10;
       ac.wingL.rotation.z = flap; ac.wingR.rotation.z = -flap;
     } else if (ac.type === 'boat') {
-      const P = ac.path;
-      const ang = time * P.speed + P.phase;
-      const x = P.center[0] + Math.cos(ang) * P.radius[0], z = P.center[1] + Math.sin(ang) * P.radius[1];
-      ac.obj.position.set(x, 0.245 + Math.sin(time * 1.6 + P.phase) * 0.022, z);
-      const dx = -Math.sin(ang) * P.radius[0] * P.speed, dz = Math.cos(ang) * P.radius[1] * P.speed;
-      ac.obj.rotation.y = Math.atan2(dx, dz);
-      ac.body.rotation.z = Math.sin(time * 1.35 + P.phase) * 0.036;
-      ac.body.rotation.x = Math.sin(time * 1.05 + P.phase) * 0.025;
-      ac.emit = (ac.emit || 0) + dt;
-      const isTug = ac.kind === 'tug';
-      const interval = isTug ? 0.13 : 0.115;
-      if (ac.emit > interval) {
-        ac.emit %= interval;
-        const stern = ac.obj.localToWorld(new THREE.Vector3(0, 0.0, isTug ? -1.05 : -1.35));
-        if (isTug) {
-          for (let s = -1; s <= 1; s += 2) {
-            const lat = new THREE.Vector3(Math.cos(ac.obj.rotation.y), 0, -Math.sin(ac.obj.rotation.y));
-            const pos = stern.clone().addScaledVector(lat, s * 0.3 + (Math.random() - 0.5) * 0.06);
-            pos.y = 0.27;
-            spawnParticle('wake', pos, { life: 1.9, startSize: 0.28, endSize: 1.25, peak: 0.52, vel: new THREE.Vector3(-dx * 0.12 + s * 0.12, 0, -dz * 0.12), fadePow: 1.4 });
+      const P = ac.path || {};
+      if (ac.curve) {
+        const dur = ac.duration || 26;
+        const t = ((time / dur + ac.phase) % 1 + 1) % 1;
+        const pos = ac.curve.getPointAt(t), tan = ac.curve.getTangentAt(t);
+        ac.obj.position.set(pos.x, 0.245 + Math.sin(time * 1.4 + ac.phase * 2.0) * 0.024, pos.z);
+        ac.obj.rotation.y = Math.atan2(tan.x, tan.z);
+        ac.body.rotation.z = Math.sin(time * 1.35 + ac.phase * 2.0) * 0.034;
+        ac.body.rotation.x = Math.sin(time * 1.05 + ac.phase * 2.0) * 0.024;
+        ac.obj.updateMatrixWorld(true);
+        const isTug = ac.kind === 'tug';
+        ac.emit = (ac.emit || 0) + dt;
+        const interval = isTug ? 0.14 : 0.12;
+        if (ac.emit > interval) {
+          ac.emit %= interval;
+          const stern = ac.obj.localToWorld(new THREE.Vector3(0, 0, isTug ? -1.15 : -1.45));
+          const lat = new THREE.Vector3(Math.cos(ac.obj.rotation.y), 0, -Math.sin(ac.obj.rotation.y));
+          const n = isTug ? 2 : 2;
+          for (let s = -1, k = 0; k < n; s = 1, k++) {
+            const pos2 = stern.clone().addScaledVector(lat, s * (isTug ? 0.28 : 0.18) + (Math.random() - 0.5) * 0.05);
+            pos2.y = isTug ? 0.265 : 0.262;
+            if (isTug) {
+              spawnParticle('wake', pos2, {
+                life: 1.7, startSize: 0.26, endSize: 1.1, peak: 0.5,
+                vel: new THREE.Vector3(-tan.x * 0.10 + s * 0.08, 0, -tan.z * 0.10 + s * 0.08), fadePow: 1.4
+              });
+            } else {
+              spawnParticle('wake', pos2, {
+                life: 1.25, startSize: 0.18, endSize: 0.85, peak: 0.6,
+                vel: new THREE.Vector3(-tan.x * 0.09 + s * 0.12, 0, -tan.z * 0.09 + s * 0.12), fadePow: 1.5
+              });
+            }
           }
-        } else {
-          for (let s = -1; s <= 1; s += 2) {
-            const lat = new THREE.Vector3(Math.cos(ac.obj.rotation.y), 0, -Math.sin(ac.obj.rotation.y));
-            const pos = stern.clone().addScaledVector(lat, s * 0.2);
-            pos.y = 0.265;
-            spawnParticle('wake', pos, { life: 1.25, startSize: 0.2, endSize: 0.9, peak: 0.62, vel: new THREE.Vector3(-dx * 0.1 + s * 0.16, 0, -dz * 0.1), fadePow: 1.5 });
+        }
+        if (isTug) {
+          ac.ringEmit = (ac.ringEmit || 0) + dt;
+          if (ac.ringEmit > 1.0) {
+            ac.ringEmit %= 1.0;
+            const fp = ac.body.localToWorld(ac.funnelLocal ? ac.funnelLocal.clone() : new THREE.Vector3(0, 2.02, -0.42));
+            spawnParticle('ring', fp, {
+              life: 2.6, startSize: 0.28, endSize: 1.05, peak: 0.90,
+              vel: new THREE.Vector3((Math.random() - 0.5) * 0.14, 0.60 + Math.random() * 0.10, (Math.random() - 0.5) * 0.14),
+              spin: (Math.random() - 0.5) * 0.9, drag: 0.2, fadePow: 1.1, rotation: Math.random() * 6.28
+            });
+            spawnParticle('smoke', fp, {
+              life: 2.2, startSize: 0.26, endSize: 1.0, peak: 0.42,
+              vel: new THREE.Vector3((Math.random() - 0.5) * 0.12, 0.42 + Math.random() * 0.08, (Math.random() - 0.5) * 0.12),
+              spin: (Math.random() - 0.5) * 0.3, drag: 0.15, fadePow: 1.3
+            });
           }
         }
       }
-      if (isTug) {
-        ac.ringEmit = (ac.ringEmit || 0) + dt;
-        if (ac.ringEmit > 0.42) {
-          ac.ringEmit %= 0.42;
-          const fp = ac.body.localToWorld(ac.funnelLocal.clone());
-          spawnParticle('ring', fp, {
-            life: 2.3, startSize: 0.24, endSize: 0.92, peak: 0.88,
-            vel: new THREE.Vector3((Math.random() - 0.5) * 0.18, 0.62 + Math.random() * 0.12, -dz * 0.06 + 0.06),
-            spin: (Math.random() - 0.5) * 0.9, drag: 0.22, fadePow: 1.1, rotation: Math.random() * 6.28
-          });
+    } else if (ac.type === 'truck') {
+      if (ac.turn > 0) {
+        ac.turn = Math.max(0, ac.turn - dt);
+        const k = 1 - ac.turn / ac.turnDur;
+        const e = k * k * (3 - 2 * k);
+        ac.yaw = ac.fromYaw + (ac.toYaw - ac.fromYaw) * e;
+        ac.obj.rotation.y = ac.yaw;
+        const pos = ac.curve.getPointAt(ac.dir > 0 ? 1 : 0);
+        ac.obj.position.set(pos.x, ac.y, pos.z);
+        if (ac.turn <= 0) { ac.dir *= -1; ac.u = ac.dir > 0 ? 0 : 1; }
+      } else {
+        const len = Math.max(0.01, ac.curve.getLength());
+        const near = Math.min(ac.u, 1 - ac.u);
+        const factor = 0.32 + 0.68 * Math.min(1, near / 0.14);
+        ac.u += (ac.speed * dt / len) * ac.dir * factor;
+        if (ac.u >= 1 || ac.u <= 0) {
+          ac.u = Math.max(0, Math.min(1, ac.u));
+          const pos = ac.curve.getPointAt(ac.u), tan = ac.curve.getTangentAt(ac.u);
+          ac.fromYaw = Math.atan2(tan.x * ac.dir, tan.z * ac.dir);
+          ac.toYaw = ac.fromYaw + Math.PI;
+          ac.yaw = ac.fromYaw;
+          ac.obj.position.set(pos.x, ac.y, pos.z);
+          ac.obj.rotation.y = ac.yaw;
+          ac.turn = ac.turnDur;
+        } else {
+          const pos = ac.curve.getPointAt(ac.u), tan = ac.curve.getTangentAt(ac.u);
+          ac.obj.position.set(pos.x, ac.y, pos.z);
+          ac.yaw = Math.atan2(tan.x * ac.dir, tan.z * ac.dir);
+          ac.obj.rotation.y = ac.yaw;
         }
       }
     } else if (ac.type === 'smoke') {
@@ -583,68 +700,147 @@ function updateActors(dt, time) {
  * ============================================================ */
 const tuning = { bloom: null, exposure: null, sunAngle: 0, glint: null };
 const sliderEls = {};
+const COLOR_KEYS = ['skyTop', 'skyMid', 'skyHorizon', 'skyBottom', 'sunGlow', 'sunDisc', 'sunColor', 'hemiSky', 'hemiGround', 'fillColor', 'waterDeep', 'waterShallow', 'waterGlint', 'waterFoam', 'cloudLight', 'cloudShadow', 'cloudRim', 'fogTint'];
+const NUM_KEYS = ['sunIntensity', 'hemiIntensity', 'ambient', 'fillIntensity', 'exposure', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'glint', 'windowEmissive', 'lampIntensity', 'beamOpacity', 'bulbIntensity', 'cloudRimPower', 'stars'];
 
-function applyTuning() {
-  const p = PALETTES[currentPalette];
-  const rad = THREE.MathUtils.degToRad(tuning.sunAngle), [bx, by, bz] = p.sunDir;
+function makePaletteState(src) {
+  const st = {};
+  for (const k of COLOR_KEYS) st[k] = new THREE.Color(src[k] || '#000000');
+  for (const k of NUM_KEYS) st[k] = src[k] ?? 0;
+  st.sunUv = new THREE.Vector2(src.sunUv ? src.sunUv[0] : 0.5, src.sunUv ? src.sunUv[1] : 0.5);
+  st.sunDir = Array.isArray(src.sunDir) ? [...src.sunDir] : [8, 14, 8];
+  return st;
+}
+function clonePaletteState(st) {
+  const o = {};
+  for (const k of COLOR_KEYS) o[k] = st[k].clone();
+  for (const k of NUM_KEYS) o[k] = st[k];
+  o.sunUv = st.sunUv.clone();
+  o.sunDir = [...st.sunDir];
+  return o;
+}
+function lerpPaletteState(a, b, t, out) {
+  for (const k of COLOR_KEYS) out[k].copy(a[k]).lerp(b[k], t);
+  for (const k of NUM_KEYS) out[k] = a[k] + (b[k] - a[k]) * t;
+  out.sunUv.copy(a.sunUv).lerp(b.sunUv, t);
+  out.sunDir = a.sunDir.map((v, i) => v + (b.sunDir[i] - v) * t);
+  return out;
+}
+
+let paletteState = makePaletteState(PALETTES.sunset);
+let paletteFrom = null, paletteTo = null, paletteT = 1;
+const PALETTE_TRANSITION_DUR = 1.2;
+const AUTO_ORDER = ['day', 'sunset', 'night'];
+const AUTO_PERIOD = 36;
+let autoCycleOn = false, autoCycleTimer = 0;
+
+function applyPaletteState(st) {
+  if (!skyMat || !sunLight) return;
+  skyMat.uniforms.uTop.value.copy(st.skyTop);
+  skyMat.uniforms.uMid.value.copy(st.skyMid);
+  skyMat.uniforms.uHorizon.value.copy(st.skyHorizon);
+  skyMat.uniforms.uBottom.value.copy(st.skyBottom);
+  skyMat.uniforms.uSunUv.value.copy(st.sunUv);
+  skyMat.uniforms.uSunGlow.value.copy(st.sunGlow);
+  skyMat.uniforms.uSunDisc.value.copy(st.sunDisc);
+  skyMat.uniforms.uStars.value = st.stars;
+
+  sunLight.color.copy(st.sunColor);
+  sunLight.intensity = st.sunIntensity;
+  hemiLight.color.copy(st.hemiSky);
+  hemiLight.groundColor.copy(st.hemiGround);
+  hemiLight.intensity = st.hemiIntensity;
+  ambientLight.intensity = st.ambient;
+  if (fillLight) { fillLight.color.copy(st.fillColor); fillLight.intensity = st.fillIntensity; }
+
+  waterMat.uniforms.uDeep.value.copy(st.waterDeep);
+  waterMat.uniforms.uShallow.value.copy(st.waterShallow);
+  waterMat.uniforms.uGlintColor.value.copy(st.waterGlint);
+  waterMat.uniforms.uFoam.value.copy(st.waterFoam);
+  waterMat.uniforms.uGlint.value = tuning.glint ?? st.glint;
+
+  cloudMats.forEach(m => {
+    m.uniforms.uLight.value.copy(st.cloudLight);
+    m.uniforms.uShadow.value.copy(st.cloudShadow);
+    m.uniforms.uRim.value.copy(st.cloudRim);
+    m.uniforms.uRimPower.value = st.cloudRimPower;
+  });
+
+  applySharedEmissives(st);
+  if (lighthouseRefs) {
+    const L = lighthouseRefs;
+    L.bulb.material.emissiveIntensity = st.bulbIntensity;
+    L.light.intensity = st.lampIntensity * 2.2;
+    if (L.glassMat) L.glassMat.emissiveIntensity = 0.8 + st.windowEmissive * 1.15;
+    if (L.beamMat.uniforms) L.beamMat.uniforms.uOpacity.value = st.beamOpacity;
+    L.halo.material.opacity = 0.12 + st.beamOpacity * 0.55;
+    L.halo.material.color.set(st.bulbIntensity > 3 ? '#fff0bd' : '#ffe9b0');
+    L.baseOpacity = st.beamOpacity;
+  }
+  if (bloomPass) {
+    bloomPass.strength = tuning.bloom ?? st.bloomStrength;
+    bloomPass.threshold = st.bloomThreshold;
+    bloomPass.radius = st.bloomRadius;
+  }
+  renderer.toneMappingExposure = tuning.exposure ?? st.exposure;
+  if (scene.fog) scene.fog.color.copy(st.fogTint);
+
+  const rad = THREE.MathUtils.degToRad(tuning.sunAngle), [bx, by, bz] = st.sunDir;
   sunLight.position.set(bx * Math.cos(rad) + bz * Math.sin(rad), by, -bx * Math.sin(rad) + bz * Math.cos(rad));
   sunLight.target.position.set(0, 0.8, 0);
   sunLight.target.updateMatrixWorld();
-  renderer.toneMappingExposure = tuning.exposure ?? p.exposure;
-  if (bloomPass) bloomPass.strength = tuning.bloom ?? p.bloomStrength;
-  if (waterMat) waterMat.uniforms.uGlint.value = tuning.glint ?? p.glint;
+}
+function applyTuning() { applyPaletteState(paletteState); }
+
+function updateAutoCycleUI() {
+  const btn = document.getElementById('autoCycle');
+  if (!btn) return;
+  btn.classList.toggle('on', autoCycleOn);
+  btn.setAttribute('aria-pressed', String(autoCycleOn));
+  btn.textContent = autoCycleOn ? '⏸ 自动昼夜' : '▶ 自动昼夜';
+}
+function toggleAutoCycle() {
+  autoCycleOn = !autoCycleOn; autoCycleTimer = 0; updateAutoCycleUI();
+  return autoCycleOn;
 }
 
-function setTimeOfDay(name) {
+function setTimeOfDay(name, opts = {}) {
   const p = PALETTES[name];
   if (!p) { console.warn(`[HarborTown] 未知色板: ${name}`); return false; }
   currentPalette = name;
   tuning.bloom = null; tuning.exposure = null; tuning.glint = null; tuning.sunAngle = 0;
-
-  skyMat.uniforms.uTop.value.set(p.skyTop);
-  skyMat.uniforms.uMid.value.set(p.skyMid);
-  skyMat.uniforms.uHorizon.value.set(p.skyHorizon);
-  skyMat.uniforms.uBottom.value.set(p.skyBottom);
-  skyMat.uniforms.uSunUv.value.set(p.sunUv[0], p.sunUv[1]);
-  skyMat.uniforms.uSunGlow.value.set(p.sunGlow);
-  skyMat.uniforms.uSunDisc.value.set(p.sunDisc);
-  skyMat.uniforms.uStars.value = p.stars;
-
-  sunLight.color.set(p.sunColor);
-  sunLight.intensity = p.sunIntensity;
-  hemiLight.color.set(p.hemiSky);
-  hemiLight.groundColor.set(p.hemiGround);
-  hemiLight.intensity = p.hemiIntensity;
-  ambientLight.intensity = p.ambient;
-
-  waterMat.uniforms.uDeep.value.set(p.waterDeep);
-  waterMat.uniforms.uShallow.value.set(p.waterShallow);
-  waterMat.uniforms.uGlintColor.value.set(p.waterGlint);
-  waterMat.uniforms.uFoam.value.set(p.waterFoam);
-
-  cloudMats.forEach(m => {
-    m.uniforms.uLight.value.set(p.cloudLight);
-    m.uniforms.uShadow.value.set(p.cloudShadow);
-    m.uniforms.uRim.value.set(p.cloudRim);
-    m.uniforms.uRimPower.value = p.cloudRimPower;
-  });
-
-  applySharedEmissives(p);
-  if (lighthouseRefs) {
-    const L = lighthouseRefs;
-    L.bulb.material.emissiveIntensity = p.bulbIntensity;
-    L.light.intensity = p.lampIntensity * 2.2;
-    if (L.beamMat.uniforms) L.beamMat.uniforms.uOpacity.value = p.beamOpacity;
-    L.halo.material.opacity = 0.12 + p.beamOpacity * 0.55;
-    L.halo.material.color.set(p.bulbIntensity > 3 ? '#fff0bd' : '#ffe9b0');
-    L.baseOpacity = p.beamOpacity;
+  if (opts.immediate) {
+    paletteState = makePaletteState(p);
+    paletteFrom = null; paletteTo = null; paletteT = 1;
+    applyPaletteState(paletteState);
+  } else {
+    paletteFrom = clonePaletteState(paletteState);
+    paletteTo = makePaletteState(p);
+    paletteT = 0;
   }
-  if (bloomPass) { bloomPass.threshold = p.bloomThreshold; bloomPass.radius = p.bloomRadius; }
-  applyTuning();
+  if (!opts.keepAutoTimer) autoCycleTimer = 0;
   syncDebugSliders();
   document.body.dataset.mode = name;
   document.querySelectorAll('#controls button[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === name));
   return true;
+}
+function updatePaletteTransition(dt) {
+  if (!paletteTo || paletteT >= 1) return;
+  paletteT = Math.min(1, paletteT + dt / PALETTE_TRANSITION_DUR);
+  const e = paletteT * paletteT * (3 - 2 * paletteT);
+  lerpPaletteState(paletteFrom, paletteTo, e, paletteState);
+  applyPaletteState(paletteState);
+  if (paletteT >= 1) { paletteFrom = null; paletteTo = null; }
+}
+function updateAutoCycle(dt) {
+  if (!autoCycleOn) return;
+  autoCycleTimer += dt;
+  if (autoCycleTimer >= AUTO_PERIOD) {
+    autoCycleTimer = 0;
+    const idx = AUTO_ORDER.indexOf(currentPalette);
+    const next = AUTO_ORDER[(idx + 1) % AUTO_ORDER.length];
+    setTimeOfDay(next, { keepAutoTimer: true });
+  }
 }
 
 async function initPostProcessing() {
@@ -661,7 +857,7 @@ async function initPostProcessing() {
     if (composer.setPixelRatio) composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
     composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.56, 0.85);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.46, 0.85);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
     postReady = true;
@@ -746,6 +942,8 @@ function initUI() {
 
   document.querySelectorAll('#controls button[data-mode]').forEach(btn => btn.addEventListener('click', () => setTimeOfDay(btn.dataset.mode)));
   document.getElementById('resetView').addEventListener('click', resetView);
+  const autoBtn = document.getElementById('autoCycle');
+  if (autoBtn) { autoBtn.addEventListener('click', toggleAutoCycle); updateAutoCycleUI(); }
   document.getElementById('debugToggle').addEventListener('click', () => setDebugOpen(!debugUI.open));
   document.getElementById('gridToggle').addEventListener('change', e => { gridHelper.visible = e.target.checked; });
   document.getElementById('axesToggle').addEventListener('change', e => { axesHelper.visible = e.target.checked; });
@@ -860,6 +1058,9 @@ function tick(now) {
   skyMat.uniforms.uTime.value = elapsed;
   waterMat.uniforms.uTime.value = elapsed;
   updateActors(dt, elapsed);
+  updateClouds(elapsed);
+  updatePaletteTransition(dt);
+  updateAutoCycle(dt);
   if (debugUI.selected) {
     pickInfoAcc += dt;
     if (pickInfoAcc > 0.15) { pickInfoAcc = 0; updatePickInfo(); }
@@ -937,7 +1138,7 @@ async function boot() {
     initUI();
     setupPicking();
     await initPostProcessing();
-    setTimeOfDay('sunset');
+    setTimeOfDay('sunset', { immediate: true });
     onResize();
     window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', onVisibilityChange);

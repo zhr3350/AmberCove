@@ -21,6 +21,7 @@
   #controls button { appearance:none; border:0; background:transparent; color:#294866; font:600 13px/1 inherit; padding:9px 13px; border-radius:999px; cursor:pointer; transition:background .22s, color .22s, transform .22s; white-space:nowrap; }
   #controls button:hover { background:rgba(255,255,255,.55); }
   #controls button.active { background:#18304a; color:#fff; box-shadow:0 4px 12px rgba(24,48,74,.28); }
+  #controls button.on { background:#18304a; color:#fff; box-shadow:0 4px 12px rgba(24,48,74,.28); }
   #controls .sep { width:1px; height:18px; background:rgba(24,48,74,.16); margin:0 3px; }
   #controls a.lab-link { display:inline-flex; align-items:center; text-decoration:none; color:#294866; font:600 13px/1 inherit; padding:9px 13px; border-radius:999px; transition:background .22s, color .22s; white-space:nowrap; }
   #controls a.lab-link:hover { background:rgba(255,255,255,.55); }
@@ -70,6 +71,7 @@
   <button type="button" data-mode="day">晴昼</button>
   <button type="button" data-mode="sunset" class="active">夕阳</button>
   <button type="button" data-mode="night">夜景</button>
+  <button type="button" id="autoCycle" aria-pressed="false" title="每约 36 秒按 晴昼 → 夕阳 → 夜景 自动轮转">▶ 自动昼夜</button>
   <span class="sep"></span>
   <button type="button" id="resetView">重置视角</button>
   <span class="sep"></span>

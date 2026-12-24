@@ -6,39 +6,42 @@ import * as THREE from 'three';
 export const PALETTES = {
   sunset: {
     label: '夕阳',
-    skyTop: '#1557d6', skyMid: '#3fa2ff', skyHorizon: '#ffab67', skyBottom: '#ffd6a3',
-    sunUv: [0.875, 0.71], sunGlow: '#ffb65b', sunDisc: '#ffe4ac', stars: 0.0,
+    skyTop: '#0f48c8', skyMid: '#2f7fe8', skyHorizon: '#ff9e5e', skyBottom: '#ffd6a6',
+    sunUv: [0.86, 0.46], sunGlow: '#ffbf78', sunDisc: '#ffe6b8', stars: 0.0,
     sunColor: '#ffc48a', sunIntensity: 3.05, sunDir: [10, 14, 8],
-    hemiSky: '#6c8dff', hemiGround: '#5c4ca0', hemiIntensity: 0.98, ambient: 0.10,
-    exposure: 0.96, bloomStrength: 0.30, bloomRadius: 0.52, bloomThreshold: 0.86,
+    hemiSky: '#7f9dff', hemiGround: '#8b7cba', hemiIntensity: 1.30, ambient: 0.12,
+    fillColor: '#9fb6ff', fillIntensity: 0.78,
+    exposure: 0.96, bloomStrength: 0.18, bloomRadius: 0.46, bloomThreshold: 0.85,
     waterDeep: '#074b88', waterShallow: '#10bec4', waterGlint: '#ffe3a0', waterFoam: '#fff8ea', glint: 0.95,
-    cloudLight: '#ffc99c', cloudShadow: '#7b63ba', cloudRim: '#ff963f', cloudRimPower: 1.0,
-    windowEmissive: 0.85, lampIntensity: 1.3, beamOpacity: 0.30, bulbIntensity: 2.8,
-    fogTint: '#9bd0ff'
+    cloudLight: '#ffe3b8', cloudShadow: '#8a70c4', cloudRim: '#ffc978', cloudRimPower: 1.05,
+    windowEmissive: 0.90, lampIntensity: 1.4, beamOpacity: 0.32, bulbIntensity: 2.9,
+    fogTint: '#ffc79a'
   },
   day: {
     label: '晴昼',
-    skyTop: '#0758d4', skyMid: '#3ea9ff', skyHorizon: '#bfeaff', skyBottom: '#eefaff',
-    sunUv: [0.90, 0.83], sunGlow: '#fff0b8', sunDisc: '#ffffff', stars: 0.0,
-    sunColor: '#fff1d2', sunIntensity: 3.25, sunDir: [8, 17, 8],
-    hemiSky: '#82c4ff', hemiGround: '#6a9a9d', hemiIntensity: 1.0, ambient: 0.14,
-    exposure: 0.94, bloomStrength: 0.20, bloomRadius: 0.42, bloomThreshold: 0.90,
+    skyTop: '#0a58e6', skyMid: '#39b4ff', skyHorizon: '#c9f3ff', skyBottom: '#fffaf0',
+    sunUv: [0.88, 0.84], sunGlow: '#fff7dc', sunDisc: '#ffffff', stars: 0.0,
+    sunColor: '#fff4dc', sunIntensity: 3.35, sunDir: [8, 17, 8],
+    hemiSky: '#a6d6ff', hemiGround: '#86a9b2', hemiIntensity: 1.16, ambient: 0.14,
+    fillColor: '#c4e6ff', fillIntensity: 0.40,
+    exposure: 0.98, bloomStrength: 0.16, bloomRadius: 0.38, bloomThreshold: 0.90,
     waterDeep: '#0668ad', waterShallow: '#17d6cc', waterGlint: '#ffffff', waterFoam: '#ffffff', glint: 0.9,
-    cloudLight: '#f7fbff', cloudShadow: '#8fb6ea', cloudRim: '#ffe7a8', cloudRimPower: 0.72,
-    windowEmissive: 0.08, lampIntensity: 0.2, beamOpacity: 0.09, bulbIntensity: 0.9,
-    fogTint: '#cfeaff'
+    cloudLight: '#ffffff', cloudShadow: '#9fc2ea', cloudRim: '#fff2d2', cloudRimPower: 0.70,
+    windowEmissive: 0.06, lampIntensity: 0.16, beamOpacity: 0.07, bulbIntensity: 0.7,
+    fogTint: '#d8f2ff'
   },
   night: {
     label: '夜景',
-    skyTop: '#040f30', skyMid: '#10337c', skyHorizon: '#e07857', skyBottom: '#1e2857',
-    sunUv: [0.90, 0.70], sunGlow: '#ff9e4f', sunDisc: '#ffdca0', stars: 1.0,
-    sunColor: '#ffb170', sunIntensity: 1.55, sunDir: [8, 13, 7],
-    hemiSky: '#3b5bc0', hemiGround: '#161d4a', hemiIntensity: 0.95, ambient: 0.10,
-    exposure: 1.08, bloomStrength: 0.46, bloomRadius: 0.58, bloomThreshold: 0.76,
-    waterDeep: '#051d4b', waterShallow: '#0b6c91', waterGlint: '#ffe0a0', waterFoam: '#d3e5ff', glint: 0.8,
-    cloudLight: '#ffad82', cloudShadow: '#253a7c', cloudRim: '#ff9f4d', cloudRimPower: 0.95,
-    windowEmissive: 3.0, lampIntensity: 6.0, beamOpacity: 0.78, bulbIntensity: 6.5,
-    fogTint: '#334a8f'
+    skyTop: '#030722', skyMid: '#0a1c5a', skyHorizon: '#2c4da6', skyBottom: '#16265a',
+    sunUv: [0.88, 0.72], sunGlow: '#8fa8ff', sunDisc: '#eef3ff', stars: 1.0,
+    sunColor: '#a8bcff', sunIntensity: 1.45, sunDir: [8, 13, 7],
+    hemiSky: '#5468c8', hemiGround: '#2e355f', hemiIntensity: 1.30, ambient: 0.14,
+    fillColor: '#7f93e8', fillIntensity: 0.50,
+    exposure: 1.06, bloomStrength: 0.22, bloomRadius: 0.50, bloomThreshold: 0.78,
+    waterDeep: '#051a45', waterShallow: '#0d5f8c', waterGlint: '#ffe6b0', waterFoam: '#cfe2ff', glint: 0.8,
+    cloudLight: '#93a4e6', cloudShadow: '#1d2b62', cloudRim: '#9db8ff', cloudRimPower: 1.15,
+    windowEmissive: 3.4, lampIntensity: 6.5, beamOpacity: 0.92, bulbIntensity: 7.0,
+    fogTint: '#1c2a58'
   }
 };
 

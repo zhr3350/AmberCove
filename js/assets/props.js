@@ -222,7 +222,7 @@ export function buildCloud(args = {}) {
     m.scale.set(0.95, 0.42, 0.8); m.name = 'cloud-base-puff'; g.add(m);
   }
   const scale = a.scale ?? 1;
-  g.scale.setScalar(scale);
+  g.scale.set(scale, scale * (a.flat ?? 1), scale);
   const baseRotY = (rng() - 0.5) * 0.25;
   g.rotation.y = baseRotY;
 
