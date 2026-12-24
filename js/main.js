@@ -4,6 +4,7 @@ import { PALETTES, TEX, windowMat, bulbMat, lampMat, mat, applySharedEmissives }
 import { box, cyl, sph, grp, mark, roundedRectShape, polyShape } from './helpers.js';
 import { WORLD_CONFIG } from './world.js';
 import { findCatalogItemBySceneType, getCatalogItem } from './registry.js';
+import { createEventDirector } from './events.js';
 
 /* ============================================================
  * 1. RENDERER / CAMERA / LIGHTS / SKY
@@ -14,6 +15,7 @@ let sunLight, hemiLight, ambientLight, fillLight = null, lighthouseRefs = null;
 let gridHelper, axesHelper;
 let currentPalette = 'sunset';
 let elapsed = 0, lastFrame = 0, rafId = 0;
+let eventDirector = null;
 
 const actors = [];
 const pickables = [];
@@ -620,16 +622,18 @@ function updateActors(dt, time) {
       const glance = Math.pow(Math.max(0, Math.sin(t)), 6);
       ac.obj.rotation.y = ac.baseRot + Math.sin(time * 0.55 + ac.phase) * 0.035 + glance * Math.sin(time * 1.1 + ac.phase * 2.0) * 0.42;
     } else if (ac.type === 'gull') {
-      const A = ac.args, ang = time * A.speed + A.phase;
-      const x = A.center[0] + Math.cos(ang) * A.radius, z = A.center[2] + Math.sin(ang) * A.radius;
-      const y = A.center[1] + Math.sin(time * 0.9 + A.phase) * A.bob;
-      ac.obj.position.set(x, y, z);
-      const dx = -Math.sin(ang) * A.radius * A.speed, dz = Math.cos(ang) * A.radius * A.speed;
-      ac.obj.rotation.y = Math.atan2(dx, dz);
-      ac.bank.rotation.z = Math.sin(time * 0.8 + A.phase) * 0.10 + (A.speed > 0 ? 0.18 : -0.18);
-      ac.bank.rotation.x = Math.sin(time * 1.1 + A.phase) * 0.03;
-      const flap = Math.sin(time * 5.2 + A.phase * 2.0) * 0.32 + 0.10;
-      ac.wingL.rotation.z = flap; ac.wingR.rotation.z = -flap;
+      if (!ac.eventControlled) {
+        const A = ac.args, ang = time * A.speed + A.phase;
+        const x = A.center[0] + Math.cos(ang) * A.radius, z = A.center[2] + Math.sin(ang) * A.radius;
+        const y = A.center[1] + Math.sin(time * 0.9 + A.phase) * A.bob;
+        ac.obj.position.set(x, y, z);
+        const dx = -Math.sin(ang) * A.radius * A.speed, dz = Math.cos(ang) * A.radius * A.speed;
+        ac.obj.rotation.y = Math.atan2(dx, dz);
+        ac.bank.rotation.z = Math.sin(time * 0.8 + A.phase) * 0.10 + (A.speed > 0 ? 0.18 : -0.18);
+        ac.bank.rotation.x = Math.sin(time * 1.1 + A.phase) * 0.03;
+        const flap = Math.sin(time * 5.2 + A.phase * 2.0) * 0.32 + 0.10;
+        ac.wingL.rotation.z = flap; ac.wingR.rotation.z = -flap;
+      }
     } else if (ac.type === 'boat') {
       const P = ac.path || {};
       if (ac.curve) {
@@ -900,6 +904,7 @@ function onResize() {
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
   updateCameraFrustum();
+  if (eventDirector) eventDirector.resize();
 }
 
 /* ============================================================
@@ -973,6 +978,20 @@ function initUI() {
     applyTuning(); syncDebugSliders();
   });
   document.getElementById('clearPick').addEventListener('click', () => { debugUI.selected = null; updatePickInfo(); });
+  const theaterToggle = document.getElementById('theaterToggle');
+  const theaterPanel = document.getElementById('theaterPanel');
+  if (theaterToggle && theaterPanel) {
+    theaterToggle.addEventListener('click', () => {
+      const open = theaterPanel.classList.toggle('open');
+      theaterToggle.setAttribute('aria-expanded', String(open));
+      theaterToggle.textContent = open ? '🎬 收起小剧场' : '🎬 小剧场';
+    });
+    theaterPanel.querySelectorAll('[data-event]').forEach(btn => btn.addEventListener('click', () => {
+      if (eventDirector) eventDirector.playEvent(btn.dataset.event);
+    }));
+    document.getElementById('theaterRandom')?.addEventListener('click', () => { if (eventDirector) eventDirector.randomEvent(); });
+    document.getElementById('theaterAuto')?.addEventListener('change', e => { if (eventDirector) eventDirector.setAuto(e.target.checked); });
+  }
   syncDebugSliders();
 }
 
@@ -1113,6 +1132,7 @@ function tick(now) {
   skyMat.uniforms.uTime.value = elapsed;
   waterMat.uniforms.uTime.value = elapsed;
   updateActors(dt, elapsed);
+  if (eventDirector) eventDirector.update(dt, elapsed);
   updateClouds(elapsed);
   updatePaletteTransition(dt);
   updateAutoCycle(dt);
@@ -1179,17 +1199,26 @@ function triggerDebugEvent(type, payload = {}) {
       return ok;
     }
     default:
+      if (eventDirector && eventDirector.hasEvent(type)) {
+        return eventDirector.playEvent(type, payload && typeof payload === 'object' ? payload : {});
+      }
       console.warn(`[HarborTown] 未知调试事件: ${type}`);
       return false;
   }
 }
 
-window.HarborTown = Object.freeze({ setTimeOfDay, triggerDebugEvent, addProp });
+function playEvent(eventId, opts = {}) {
+  return eventDirector ? eventDirector.playEvent(eventId, opts) : false;
+}
+
+window.HarborTown = Object.freeze({ setTimeOfDay, triggerDebugEvent, addProp, playEvent });
 
 async function boot() {
   try {
     initRenderer();
     buildWorld();
+    eventDirector = createEventDirector({ THREE, scene, camera, stage, actors, spawnParticle, getElapsed: () => elapsed });
+    eventDirector.init();
     initUI();
     setupPicking();
     setTimeOfDay('sunset', { immediate: true });

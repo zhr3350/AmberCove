@@ -44,6 +44,26 @@
   .dbg-actions { display:flex; gap:6px; margin-top:10px; }
   .dbg-actions button { flex:1; border:1px solid rgba(24,48,74,.15); background:rgba(255,255,255,.55); color:#294866; border-radius:9px; padding:7px 4px; font:600 11px/1 inherit; cursor:pointer; }
   .dbg-actions button:hover { background:#fff; }
+  .bubble-layer { position:fixed; inset:0; z-index:8; pointer-events:none; overflow:hidden; }
+  .bubble-anchor { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; }
+  .speech-bubble { position:absolute; left:0; bottom:10px; width:max-content; max-width:236px; padding:9px 13px 10px; border-radius:16px 16px 16px 6px; background:#fffdf5; color:#344052; border:1.5px solid rgba(255,255,255,.95); box-shadow:0 9px 24px rgba(18,42,72,.22), 0 2px 0 rgba(42,58,82,.08); font-size:13px; font-weight:700; line-height:1.45; letter-spacing:.02em; opacity:0; transform:translateX(-50%) translateY(8px) scale(.64); transform-origin:38% 100%; will-change:transform, opacity; white-space:normal; text-align:left; }
+  .speech-bubble::after { content:""; position:absolute; left:34%; bottom:-6px; width:12px; height:12px; background:#fffdf5; border-right:1.5px solid rgba(255,255,255,.95); border-bottom:1.5px solid rgba(255,255,255,.95); border-radius:0 0 4px 0; transform:rotate(45deg); box-shadow:3px 3px 5px rgba(18,42,72,.1); }
+  .speech-bubble.show { animation:bubbleIn .42s cubic-bezier(.2,1.45,.42,1) forwards; }
+  .speech-bubble.out { opacity:0; transform:translateX(-50%) translateY(-9px) scale(.88); transition:opacity .42s ease, transform .42s ease; animation:none; }
+  @keyframes bubbleIn { 0% { opacity:0; transform:translateX(-50%) translateY(10px) scale(.58); } 62% { opacity:1; transform:translateX(-50%) translateY(-3px) scale(1.06); } 100% { opacity:1; transform:translateX(-50%) translateY(0) scale(1); } }
+  #theaterDock { position:fixed; left:20px; bottom:20px; z-index:12; display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
+  #theaterToggle { border-radius:999px; padding:9px 14px; color:#fff; background:rgba(18,38,62,.62); border:1px solid rgba(255,255,255,.36); font:600 13px/1 inherit; cursor:pointer; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); box-shadow:0 8px 24px rgba(10,30,56,.22); }
+  #theaterPanel { width:244px; border-radius:18px; padding:13px 13px 12px; display:none; background:rgba(248,251,255,.82); }
+  #theaterPanel.open { display:block; animation:pop .2s ease-out; }
+  #theaterPanel h3 { margin:0 0 9px; font-size:12px; letter-spacing:.12em; color:#38546f; display:flex; justify-content:space-between; align-items:center; }
+  #theaterPanel h3 em { font-style:normal; font-weight:500; font-size:10px; opacity:.6; letter-spacing:.04em; }
+  .theater-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .theater-grid button, #theaterRandom { border:1px solid rgba(24,48,74,.14); background:rgba(255,255,255,.7); color:#294866; border-radius:10px; padding:8px 5px; font:600 12px/1 inherit; cursor:pointer; transition:background .2s, transform .2s; }
+  .theater-grid button:hover, #theaterRandom:hover { background:#fff; transform:translateY(-1px); }
+  #theaterRandom { width:100%; margin-top:7px; background:#18304a; color:#fff; border-color:transparent; padding:9px 6px; }
+  .theater-auto { display:flex; align-items:center; gap:7px; margin-top:9px; font-size:12px; font-weight:600; color:#2c4763; cursor:pointer; }
+  .theater-auto input { accent-color:#e85a3c; width:15px; height:15px; }
+  .theater-auto span { margin-left:auto; font-size:10px; font-weight:500; opacity:.62; }
   #loading { position:fixed; inset:0; z-index:30; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:16px; background:linear-gradient(160deg,#1f6fe5,#7cc5ff 55%,#ffd2a1); color:#fff; transition:opacity .6s; letter-spacing:.2em; font-size:12px; }
   #loading.hide { opacity:0; pointer-events:none; }
   .spinner { width:34px; height:34px; border:3px solid rgba(255,255,255,.32); border-top-color:#fff; border-radius:50%; animation:spin 1s linear infinite; }
@@ -53,6 +73,7 @@
     .brand { left:12px; top:12px; padding:8px 11px 7px; } .brand b { font-size:14px; } .brand span { font-size:8.5px; letter-spacing:.22em; }
     #controls { top:auto; bottom:18px; left:14px; right:auto; } #controls button { padding:8px 10px; font-size:12px; }
     #debugDock { right:12px; bottom:70px; } #debugPanel { width:min(272px,calc(100vw - 24px)); }
+    #theaterDock { left:12px; bottom:70px; } #theaterPanel { width:min(232px,calc(100vw - 24px)); }
   }
 </style>
 <script type="importmap">
@@ -76,6 +97,20 @@
   <button type="button" id="resetView">重置视角</button>
   <span class="sep"></span>
   <a class="lab-link" id="labLink" href="lab.html">🧪 管理台</a>
+</div>
+<div id="theaterDock">
+  <div id="theaterPanel" class="glass">
+    <h3>🎬 小剧场 <em>Phase 3 · 4 个事件</em></h3>
+    <div class="theater-grid">
+      <button type="button" data-event="crane_drop">吊机晃箱</button>
+      <button type="button" data-event="gull_steal">海鸥叼鱼</button>
+      <button type="button" data-event="cart_runaway">推车打滑</button>
+      <button type="button" data-event="foghorn_alert">汽笛鸣响</button>
+    </div>
+    <button type="button" id="theaterRandom">🎲 随机演一出</button>
+    <label class="theater-auto"><input type="checkbox" id="theaterAuto"> 自动剧场 <span>25–35 秒随机</span></label>
+  </div>
+  <button type="button" id="theaterToggle" aria-expanded="false">🎬 小剧场</button>
 </div>
 <div id="debugDock">
   <div id="debugPanel" class="glass">
