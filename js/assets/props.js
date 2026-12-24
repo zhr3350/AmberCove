@@ -167,10 +167,10 @@ export function buildGull(args = {}) {
 
 /* ---------------- 云团 ---------------- */
 export function buildCloud(args = {}) {
-  const a = { seed: 11, scale: 1, warm: 1.0, ...(args || {}) };
+  const a = { seed: 11, scale: 1, warm: 1.0, flat: 0.98, ...(args || {}) };
   const g = grp(null, 'cloud-root');
-  const puffGeo = new THREE.SphereGeometry(1, 16, 12);
   const rng = mulberry32(a.seed);
+  const rnd = v => (rng() - 0.5) * v;
   const cm = new THREE.ShaderMaterial({
     uniforms: {
       uLight: { value: new THREE.Color('#ffc99c') }, uShadow: { value: new THREE.Color('#7b63ba') },
@@ -182,7 +182,7 @@ export function buildCloud(args = {}) {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vN = normalize(mat3(modelMatrix) * normal);
         vV = normalize(cameraPosition - wp.xyz);
-        vH = position.y;
+        vH = clamp((position.y - 0.02) / 3.05, 0.0, 1.0);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: `
@@ -190,45 +190,82 @@ export function buildCloud(args = {}) {
       varying vec3 vN; varying vec3 vV; varying float vH;
       void main() {
         vec3 n = normalize(vN), v = normalize(vV);
-        vec3 l = normalize(vec3(0.45, 0.72, 0.52));
-        float ndl = clamp(dot(n, l) * 0.5 + 0.5, 0.0, 1.0);
-        vec3 col = mix(uShadow, uLight, smoothstep(0.28, 0.92, ndl));
-        col = mix(col, uLight * 1.06, smoothstep(0.3, 0.9, vH) * 0.35);
-        float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.7);
-        col = mix(col, uRim, clamp(rim * uWarm, 0.0, 1.0));
-        col += uRim * pow(clamp(dot(n, normalize(vec3(-0.3, 0.4, -0.6))) * 0.5 + 0.5, 0.0, 1.0), 6.0) * 0.08 * uWarm;
+        vec3 l = normalize(vec3(0.28, 0.78, 0.56));
+        float ndl = dot(n, l);
+        float diffuse = smoothstep(-0.55, 0.82, ndl);
+        vec3 col = mix(uShadow, uLight, diffuse);
+        col = mix(col, uLight, smoothstep(0.18, 0.92, vH) * 0.42);
+        float belly = (1.0 - smoothstep(0.02, 0.46, vH)) * (1.0 - smoothstep(-0.55, 0.35, ndl));
+        col = mix(col, uShadow, belly * 0.34);
+        float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), max(1.0, uRimPower));
+        col = mix(col, uRim, clamp(rim * uWarm, 0.0, 0.48));
+        col += uRim * pow(clamp(dot(n, normalize(vec3(-0.35, 0.32, -0.70))) * 0.5 + 0.5, 0.0, 1.0), 5.0) * 0.07 * uWarm;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
   cm.userData.paletteRole = 'cloud';
-  const count = 15;
-  for (let i = 0; i < count; i++) {
-    const t = (i / (count - 1)) * 2 - 1;
-    const x = t * (1.92 + (rng() - 0.5) * 0.25);
-    const arch = Math.sqrt(Math.max(0.05, 1 - Math.abs(t) * 0.74));
-    const r = 0.42 + arch * (0.5 + rng() * 0.42);
-    const y = 0.12 + arch * 0.62 + rng() * 0.2 + (i % 4 === 0 ? 0.32 : 0);
-    const z = (rng() - 0.5) * 0.95 - Math.abs(t) * 0.3;
-    const m = new THREE.Mesh(puffGeo, cm);
-    m.position.set(x, y, z); m.scale.set(r * (1.05 + rng() * 0.18), r * (0.8 + rng() * 0.16), r * (0.9 + rng() * 0.14));
-    m.name = `cloud-puff-${i}`; g.add(m);
+  cm.userData.cloudWarm = a.warm ?? 1;
+  const puffs = [];
+  const addPuff = (x, y, z, sx, sy, sz) => puffs.push({ x, y, z, sx, sy, sz });
+  [-1.28, -0.72, 0, 0.72, 1.28].forEach((x, i) => {
+    const r = 0.54 + (i === 2 ? 0.08 : 0) + rng() * 0.05;
+    addPuff(x + rnd(0.08), r * 0.78, rnd(0.42), r * 1.16, r * 0.76, r * 0.94);
+  });
+  [
+    [-1.40, 1.12, -0.10, 0.62], [-0.82, 1.25, 0.18, 0.72], [-0.12, 1.35, -0.06, 0.80],
+    [0.58, 1.22, 0.14, 0.74], [1.22, 1.05, -0.12, 0.66], [1.50, 0.88, 0.04, 0.48]
+  ].forEach(([x, y, z, r]) => {
+    const q = r + rnd(0.14);
+    addPuff(x + rnd(0.10), y + rnd(0.12), z + rnd(0.26), q * 0.98, q * 1.02, q * 0.90);
+  });
+  [
+    [-1.06, 1.68, -0.02, 0.58], [-0.50, 1.94, 0.08, 0.72], [0.12, 2.12, 0.00, 0.84],
+    [0.76, 1.88, -0.08, 0.70], [1.24, 1.60, 0.04, 0.56]
+  ].forEach(([x, y, z, r]) => {
+    const q = r + rnd(0.12);
+    addPuff(x + rnd(0.08), y + rnd(0.10), z + rnd(0.22), q * 0.96, q * 1.05, q * 0.86);
+  });
+  addPuff(-0.68 + rnd(0.06), 1.44 + rnd(0.08), 0.48, 0.56, 0.60, 0.50);
+  addPuff(0.62 + rnd(0.06), 1.36 + rnd(0.08), 0.54, 0.58, 0.62, 0.52);
+  addPuff(0.02 + rnd(0.05), 1.82 + rnd(0.06), 0.44, 0.62, 0.64, 0.52);
+  addPuff(-0.16 + rnd(0.05), 2.34 + rnd(0.08), 0.02, 0.48, 0.54, 0.44);
+
+  const tmpl = new THREE.SphereGeometry(1, 16, 12);
+  const tPos = tmpl.attributes.position, tNorm = tmpl.attributes.normal, tIdx = tmpl.index;
+  const pos = [], nor = [], idx = [];
+  let offset = 0;
+  for (const p of puffs) {
+    for (let i = 0; i < tPos.count; i++) {
+      const px = tPos.getX(i), py = tPos.getY(i), pz = tPos.getZ(i);
+      pos.push(px * p.sx + p.x, py * p.sy + p.y, pz * p.sz + p.z);
+      const nx = tNorm.getX(i) / p.sx, ny = tNorm.getY(i) / p.sy, nz = tNorm.getZ(i) / p.sz;
+      const inv = 1 / Math.max(1e-5, Math.hypot(nx, ny, nz));
+      nor.push(nx * inv, ny * inv, nz * inv);
+    }
+    for (let i = 0; i < tIdx.count; i++) idx.push(offset + tIdx.getX(i));
+    offset += tPos.count;
   }
-  for (let i = 0; i < 4; i++) {
-    const m = new THREE.Mesh(puffGeo, cm);
-    const x = -1.4 + i * 0.85 + (rng() - 0.5) * 0.3;
-    m.position.set(x, 0.1 + rng() * 0.15, -0.05 - rng() * 0.3);
-    m.scale.set(0.95, 0.42, 0.8); m.name = 'cloud-base-puff'; g.add(m);
-  }
+  tmpl.dispose();
+  const cloudGeo = new THREE.BufferGeometry();
+  cloudGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  cloudGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  cloudGeo.setIndex(idx);
+  cloudGeo.computeBoundingSphere();
+  const body = new THREE.Mesh(cloudGeo, cm);
+  body.name = 'cloud-billows';
+  g.add(body);
+
   const scale = a.scale ?? 1;
-  g.scale.set(scale, scale * (a.flat ?? 1), scale);
-  const baseRotY = (rng() - 0.5) * 0.25;
+  const vertical = THREE.MathUtils.clamp(a.flat ?? 0.98, 0.90, 1.08);
+  g.scale.set(scale, scale * vertical, scale);
+  const baseRotY = (rng() - 0.5) * 0.16;
   g.rotation.y = baseRotY;
 
   const update = (dt, time) => {
     g.position.y = Math.sin(time * 0.45) * 0.06 * scale;
-    g.rotation.y = baseRotY + Math.sin(time * 0.22) * 0.05;
+    g.rotation.y = baseRotY + Math.sin(time * 0.22) * 0.035;
   };
   return finalizeAsset(g, update, {
     placementOffset: [0, 0, 0], placementRot: 0, worldDriven: true,

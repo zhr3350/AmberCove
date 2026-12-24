@@ -156,22 +156,22 @@ export function buildCrane(args = {}) {
   addBeam(yaw, new THREE.Vector3(-0.08, 2.4, 0), new THREE.Vector3(0.16 + L * 0.55 * Math.cos(pitch), 1.48 + L * 0.55 * Math.sin(pitch) + 0.26, 0), 0.022, cableMat, 'crane-cable-top');
   addBeam(yaw, new THREE.Vector3(-0.08, 2.4, 0), new THREE.Vector3(0.16 + L * 0.88 * Math.cos(pitch), 1.48 + L * 0.88 * Math.sin(pitch) + 0.26, 0), 0.022, cableMat, 'crane-cable-tip');
   // 吊绳与悬吊木箱
+  // 吊绳 / 吊钩 / 木箱挂在仅跟随水平 yaw 的独立节点下，始终沿世界 -Y 垂直下垂
   const tx = 0.16 + L * Math.cos(pitch), ty = 1.48 + L * Math.sin(pitch);
-  const hookPivot = grp(yaw, 'crane-hook-pivot'); hookPivot.position.set(tx, ty, 0); hookPivot.rotation.z = -pitch;
-  cyl(hookPivot, 0.026, 0.026, 1.15, 6, cableMat, 0, -0.58, 0, 'crane-hook-cable');
+  const cablePivot = grp(yaw, 'crane-cable-pivot'); cablePivot.position.set(tx, ty, 0);
+  cyl(cablePivot, 0.026, 0.026, 1.15, 6, cableMat, 0, -0.58, 0, 'crane-hook-cable');
   const hook = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.032, 6, 14, Math.PI * 1.45), steel);
-  hook.position.set(0, -1.2, 0); hook.rotation.z = 0.6; hook.castShadow = true; hook.name = 'crane-hook'; hookPivot.add(hook);
-  for (let s = -1; s <= 1; s += 2) addBeam(hookPivot, new THREE.Vector3(0, -1.18, 0), new THREE.Vector3(s * 0.28, -1.5, 0), 0.02, cableMat, 'crate-sling');
-  addBeam(hookPivot, new THREE.Vector3(0, -1.18, 0), new THREE.Vector3(0, -1.5, 0.28), 0.02, cableMat, 'crate-sling');
-  addBeam(hookPivot, new THREE.Vector3(0, -1.18, 0), new THREE.Vector3(0, -1.5, -0.28), 0.02, cableMat, 'crate-sling');
-  makeCrate(hookPivot, 0.62, 0, -1.78, 0, 0.28, '#d7a367', '#986739');
+  hook.position.set(0, -1.2, 0); hook.rotation.z = 0.6; hook.castShadow = true; hook.name = 'crane-hook'; cablePivot.add(hook);
+  for (let s = -1; s <= 1; s += 2) addBeam(cablePivot, new THREE.Vector3(0, -1.18, 0), new THREE.Vector3(s * 0.28, -1.5, 0), 0.02, cableMat, 'crate-sling');
+  addBeam(cablePivot, new THREE.Vector3(0, -1.18, 0), new THREE.Vector3(0, -1.5, 0.28), 0.02, cableMat, 'crate-sling');
+  addBeam(cablePivot, new THREE.Vector3(0, -1.18, 0), new THREE.Vector3(0, -1.5, -0.28), 0.02, cableMat, 'crate-sling');
+  makeCrate(cablePivot, 0.62, 0, -1.78, 0, 0.28, '#d7a367', '#986739');
 
   // 原始吊臂朝 +X，统一旋转到 +Z 正面
   const norm = normalizeAsset(g, { frontRotateY: -Math.PI / 2, scale: a.scale });
-  const baseZ = -pitch;
   const update = (dt, time) => {
-    hookPivot.rotation.z = baseZ + Math.sin(time * 1.05) * 0.055;
-    hookPivot.rotation.x = Math.sin(time * 0.82 + 0.8) * 0.045;
+    cablePivot.rotation.z = Math.sin(time * 1.05) * 0.028;
+    cablePivot.rotation.x = Math.sin(time * 0.82 + 0.8) * 0.020;
   };
   return finalizeAsset(g, update, { placementOffset: norm.placementOffset, placementRot: norm.placementRot });
 }

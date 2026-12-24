@@ -33,7 +33,7 @@ function initRenderer() {
   stage.appendChild(renderer.domElement);
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(PALETTES.sunset.fogTint, 48, 140);
+  scene.fog = new THREE.Fog(PALETTES.sunset.fogTint, PALETTES.sunset.fogNear, PALETTES.sunset.fogFar);
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
   camera.position.copy(view.pos);
   updateCameraFrustum();
@@ -74,6 +74,7 @@ function initSky() {
     uniforms: {
       uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() },
       uHorizon: { value: new THREE.Color() }, uBottom: { value: new THREE.Color() },
+      uSkyStops: { value: new THREE.Vector3(0.80, 0.94, 1.03) },
       uSunUv: { value: new THREE.Vector2(0.79, 0.63) }, uSunGlow: { value: new THREE.Color() },
       uSunDisc: { value: new THREE.Color() }, uStars: { value: 0 }, uTime: { value: 0 },
       uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) }
@@ -87,15 +88,19 @@ function initSky() {
     fragmentShader: `
       uniform vec3 uTop, uMid, uHorizon, uBottom, uSunGlow, uSunDisc;
       uniform vec2 uSunUv, uResolution;
+      uniform vec3 uSkyStops;
       uniform float uStars, uTime;
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
         vec2 uv = gl_FragCoord.xy / uResolution;
         float v = uv.y;
-        vec3 col = mix(uBottom, uHorizon, smoothstep(0.0, 0.2, v));
-        col = mix(col, uMid, smoothstep(0.18, 0.48, v));
-        col = mix(col, uTop, smoothstep(0.44, 0.94, v));
+        float hStop = clamp(uSkyStops.x, 0.06, 1.10);
+        float mStop = clamp(uSkyStops.y, hStop + 0.02, 1.12);
+        float tStop = clamp(uSkyStops.z, mStop + 0.02, 1.15);
+        vec3 col = mix(uBottom, uHorizon, smoothstep(0.0, hStop, v));
+        col = mix(col, uMid, smoothstep(hStop * 0.80, mStop, v));
+        col = mix(col, uTop, smoothstep(mStop * 0.86, tStop, v));
         float band = sin(uv.x * 5.0 + uv.y * 8.0 + uTime * 0.03) * 0.012;
         col += band * vec3(1.0, 0.85, 0.7);
         vec2 sd = (uv - uSunUv) * vec2(uResolution.x / uResolution.y, 1.0);
@@ -352,11 +357,12 @@ function initWater() {
         float spark = pow(max(sin(p1) * sin(p2), 0.0), 24.0) * 1.0 + pow(max(sin(p3) * sin(p4), 0.0), 28.0) * 0.85;
         spark *= 0.3 + 0.7 * env;
         float region = (0.1 + 0.9 * smoothstep(1.08, 0.25, d)) * (0.35 + 0.65 * shallow);
-        col += uGlintColor * (caust * 0.1 + spark * 3.1) * uGlint * region;
+        col += uGlintColor * (caust * 0.09 + spark * 2.85) * uGlint * region;
         float ring = abs(dm - 1.0);
-        float foam = smoothstep(0.034, 0.004, ring) * (0.58 + 0.42 * sin(ang * 23.0 + uTime * 0.9));
-        float ring2 = abs(dm - 1.062 - 0.01 * sin(ang * 11.0 - uTime * 0.6));
-        foam += smoothstep(0.018, 0.002, ring2) * 0.62;
+        float scallop = 0.5 + 0.5 * sin(ang * 23.0 + uTime * 0.9);
+        float foam = smoothstep(0.060, 0.006, ring) * (0.34 + 0.44 * scallop);
+        float ring2 = abs(dm - 1.072 - 0.012 * sin(ang * 11.0 - uTime * 0.6));
+        foam += smoothstep(0.034, 0.003, ring2) * 0.26 * (0.45 + 0.55 * scallop);
         for (int i = 0; i < 8; i++) {
           vec4 s = uShore[i];
           if (s.w > 0.0) {
@@ -364,12 +370,13 @@ function initWater() {
             float dd = length(q) - s.z;
             float aa = atan(q.y, q.x);
             float wave = sin(aa * 5.0 + uTime * 1.25) * 0.034;
-            float f = smoothstep(0.06, 0.008, abs(dd - wave)) * s.w * (0.62 + 0.38 * sin(aa * 9.0 - uTime * 1.1));
+            float lapping = 0.5 + 0.5 * sin(aa * 9.0 - uTime * 1.1);
+            float f = smoothstep(0.095, 0.012, abs(dd - wave)) * s.w * (0.34 + 0.34 * lapping);
             foam = max(foam, f);
           }
         }
-        col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.92);
-        gl_FragColor = vec4(col, 0.92);
+        col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.68);
+        gl_FragColor = vec4(col, 0.90);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -475,26 +482,30 @@ function createCharacterEntry(entry) {
  * ============================================================ */
 const cloudEntries = [];
 let cloudBaseCamAz = 0;
+const CLOUD_VIEW_LAYOUT = [
+  { right: -2.6, up: 6.90, depth: 24.0, scale: 1.12, seed: 11, warm: 1.00, flat: 0.98 },
+  { right: 5.7, up: 6.10, depth: 22.0, scale: 1.32, seed: 23, warm: 0.96, flat: 0.98 },
+  { right: 10.8, up: 7.05, depth: 26.0, scale: 1.02, seed: 37, warm: 0.92, flat: 0.98 }
+];
 function buildClouds() {
   const item = findCatalogItemBySceneType('cloud');
+  if (!item) return;
   camera.updateMatrixWorld(true);
-  const right0 = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-  const up0 = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
   const back0 = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
   cloudBaseCamAz = Math.atan2(back0.x, back0.z);
-  WORLD_CONFIG.skyClouds.forEach((c, ci) => {
-    const asset = item.builder({ seed: c.seed, scale: c.scale, warm: c.warm, flat: c.flat ?? 0.5 }, { name: `cloud-${ci + 1}` });
+  CLOUD_VIEW_LAYOUT.forEach((c, ci) => {
+    const asset = item.builder({ seed: c.seed, scale: c.scale, warm: c.warm, flat: c.flat }, { name: `cloud-${ci + 1}` });
     const g = asset.group;
+    const yawOffset = (ci - 1) * 0.045;
     g.name = `cumulus-cloud-${ci + 1}`;
-    g.position.fromArray(c.pos);
-    const rel = new THREE.Vector3().fromArray(c.pos).sub(controls.target);
+    g.rotation.y = cloudBaseCamAz + yawOffset;
     cloudMats.push(asset.refs.cloudMat);
     cloudEntries.push({
       group: g,
-      right: rel.dot(right0),
-      up: rel.dot(up0),
-      depth: Math.max(14, -rel.dot(back0)),
-      relRot: g.rotation.y - cloudBaseCamAz,
+      right: c.right,
+      up: c.up,
+      depth: c.depth,
+      relRot: yawOffset,
       scale: c.scale,
       phase: ci * 1.37
     });
@@ -502,6 +513,7 @@ function buildClouds() {
     pickables.push(g);
     scene.add(g);
   });
+  updateClouds(0);
 }
 // 云团锚定在相机空间中（位于岛体后方深度）：任意水平/垂直旋转都保持天空构图且绝不低于岛体前景遮挡
 const _cldRight = new THREE.Vector3(), _cldUp = new THREE.Vector3(), _cldBack = new THREE.Vector3();
@@ -514,12 +526,13 @@ function updateClouds(time) {
   const camAz = Math.atan2(_cldBack.x, _cldBack.z);
   const t = controls.target;
   for (const c of cloudEntries) {
+    const drift = Math.sin(time * 0.17 + c.phase * 0.6) * 0.10 * c.scale;
     const bob = Math.sin(time * 0.45 + c.phase) * 0.06 * c.scale;
     c.group.position.copy(t)
-      .addScaledVector(_cldRight, c.right)
+      .addScaledVector(_cldRight, c.right + drift)
       .addScaledVector(_cldUp, c.up + bob)
       .addScaledVector(_cldBack, -c.depth);
-    c.group.rotation.y = camAz + c.relRot + Math.sin(time * 0.22 + c.phase) * 0.05;
+    c.group.rotation.y = camAz + c.relRot + Math.sin(time * 0.22 + c.phase) * 0.035;
   }
 }
 
@@ -700,8 +713,8 @@ function updateActors(dt, time) {
  * ============================================================ */
 const tuning = { bloom: null, exposure: null, sunAngle: 0, glint: null };
 const sliderEls = {};
-const COLOR_KEYS = ['skyTop', 'skyMid', 'skyHorizon', 'skyBottom', 'sunGlow', 'sunDisc', 'sunColor', 'hemiSky', 'hemiGround', 'fillColor', 'waterDeep', 'waterShallow', 'waterGlint', 'waterFoam', 'cloudLight', 'cloudShadow', 'cloudRim', 'fogTint'];
-const NUM_KEYS = ['sunIntensity', 'hemiIntensity', 'ambient', 'fillIntensity', 'exposure', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'glint', 'windowEmissive', 'lampIntensity', 'beamOpacity', 'bulbIntensity', 'cloudRimPower', 'stars'];
+const COLOR_KEYS = ['skyTop', 'skyMid', 'skyHorizon', 'skyBottom', 'sunGlow', 'sunDisc', 'sunColor', 'hemiSky', 'hemiGround', 'fillColor', 'waterDeep', 'waterShallow', 'waterGlint', 'waterFoam', 'cloudLight', 'cloudShadow', 'cloudRim', 'windowColor', 'windowEmissiveColor', 'lampColor', 'lampEmissiveColor', 'bulbColor', 'bulbEmissiveColor', 'beamColor', 'fogTint'];
+const NUM_KEYS = ['sunIntensity', 'hemiIntensity', 'ambient', 'fillIntensity', 'exposure', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'glint', 'windowEmissive', 'lampEmissive', 'lampIntensity', 'beamOpacity', 'bulbIntensity', 'glassEmissive', 'cloudRimPower', 'cloudRimStrength', 'stars', 'fogNear', 'fogFar'];
 
 function makePaletteState(src) {
   const st = {};
@@ -709,6 +722,7 @@ function makePaletteState(src) {
   for (const k of NUM_KEYS) st[k] = src[k] ?? 0;
   st.sunUv = new THREE.Vector2(src.sunUv ? src.sunUv[0] : 0.5, src.sunUv ? src.sunUv[1] : 0.5);
   st.sunDir = Array.isArray(src.sunDir) ? [...src.sunDir] : [8, 14, 8];
+  st.skyStops = Array.isArray(src.skyStops) ? src.skyStops.slice(0, 3) : [0.25, 0.55, 0.92];
   return st;
 }
 function clonePaletteState(st) {
@@ -717,6 +731,7 @@ function clonePaletteState(st) {
   for (const k of NUM_KEYS) o[k] = st[k];
   o.sunUv = st.sunUv.clone();
   o.sunDir = [...st.sunDir];
+  o.skyStops = [...st.skyStops];
   return o;
 }
 function lerpPaletteState(a, b, t, out) {
@@ -724,6 +739,7 @@ function lerpPaletteState(a, b, t, out) {
   for (const k of NUM_KEYS) out[k] = a[k] + (b[k] - a[k]) * t;
   out.sunUv.copy(a.sunUv).lerp(b.sunUv, t);
   out.sunDir = a.sunDir.map((v, i) => v + (b.sunDir[i] - v) * t);
+  out.skyStops = a.skyStops.map((v, i) => v + (b.skyStops[i] - v) * t);
   return out;
 }
 
@@ -740,6 +756,7 @@ function applyPaletteState(st) {
   skyMat.uniforms.uMid.value.copy(st.skyMid);
   skyMat.uniforms.uHorizon.value.copy(st.skyHorizon);
   skyMat.uniforms.uBottom.value.copy(st.skyBottom);
+  skyMat.uniforms.uSkyStops.value.set(st.skyStops[0], st.skyStops[1], st.skyStops[2]);
   skyMat.uniforms.uSunUv.value.copy(st.sunUv);
   skyMat.uniforms.uSunGlow.value.copy(st.sunGlow);
   skyMat.uniforms.uSunDisc.value.copy(st.sunDisc);
@@ -764,17 +781,31 @@ function applyPaletteState(st) {
     m.uniforms.uShadow.value.copy(st.cloudShadow);
     m.uniforms.uRim.value.copy(st.cloudRim);
     m.uniforms.uRimPower.value = st.cloudRimPower;
+    m.uniforms.uWarm.value = (st.cloudRimStrength ?? 1) * (m.userData.cloudWarm ?? 1);
   });
 
   applySharedEmissives(st);
   if (lighthouseRefs) {
     const L = lighthouseRefs;
+    L.bulb.material.color.copy(st.bulbColor);
+    L.bulb.material.emissive.copy(st.bulbEmissiveColor);
     L.bulb.material.emissiveIntensity = st.bulbIntensity;
+    L.light.color.copy(st.beamColor);
     L.light.intensity = st.lampIntensity * 2.2;
-    if (L.glassMat) L.glassMat.emissiveIntensity = 0.8 + st.windowEmissive * 1.15;
-    if (L.beamMat.uniforms) L.beamMat.uniforms.uOpacity.value = st.beamOpacity;
-    L.halo.material.opacity = 0.12 + st.beamOpacity * 0.55;
-    L.halo.material.color.set(st.bulbIntensity > 3 ? '#fff0bd' : '#ffe9b0');
+    if (L.glassMat) {
+      L.glassMat.color.copy(st.windowColor);
+      L.glassMat.emissive.copy(st.beamColor);
+      L.glassMat.emissiveIntensity = st.glassEmissive;
+    }
+    if (L.beamMat.uniforms) {
+      L.beamMat.uniforms.uColor.value.copy(st.beamColor);
+      L.beamMat.uniforms.uOpacity.value = st.beamOpacity;
+    }
+    const beamOn = st.beamOpacity > 0.002;
+    L.pivot.visible = beamOn;
+    L.halo.visible = beamOn;
+    L.halo.material.opacity = st.beamOpacity * 0.55;
+    L.halo.material.color.copy(st.beamColor);
     L.baseOpacity = st.beamOpacity;
   }
   if (bloomPass) {
@@ -783,7 +814,11 @@ function applyPaletteState(st) {
     bloomPass.radius = st.bloomRadius;
   }
   renderer.toneMappingExposure = tuning.exposure ?? st.exposure;
-  if (scene.fog) scene.fog.color.copy(st.fogTint);
+  if (scene.fog) {
+    scene.fog.color.copy(st.fogTint);
+    scene.fog.near = st.fogNear;
+    scene.fog.far = st.fogFar;
+  }
 
   const rad = THREE.MathUtils.degToRad(tuning.sunAngle), [bx, by, bz] = st.sunDir;
   sunLight.position.set(bx * Math.cos(rad) + bz * Math.sin(rad), by, -bx * Math.sin(rad) + bz * Math.cos(rad));
@@ -857,7 +892,7 @@ async function initPostProcessing() {
     if (composer.setPixelRatio) composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
     composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.46, 0.85);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.20, 0.46, 0.82);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
     postReady = true;

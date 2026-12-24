@@ -6,42 +6,51 @@ import * as THREE from 'three';
 export const PALETTES = {
   sunset: {
     label: '夕阳',
-    skyTop: '#0f48c8', skyMid: '#2f7fe8', skyHorizon: '#ff9e5e', skyBottom: '#ffd6a6',
-    sunUv: [0.86, 0.46], sunGlow: '#ffbf78', sunDisc: '#ffe6b8', stars: 0.0,
-    sunColor: '#ffc48a', sunIntensity: 3.05, sunDir: [10, 14, 8],
-    hemiSky: '#7f9dff', hemiGround: '#8b7cba', hemiIntensity: 1.30, ambient: 0.12,
-    fillColor: '#9fb6ff', fillIntensity: 0.78,
-    exposure: 0.96, bloomStrength: 0.18, bloomRadius: 0.46, bloomThreshold: 0.85,
-    waterDeep: '#074b88', waterShallow: '#10bec4', waterGlint: '#ffe3a0', waterFoam: '#fff8ea', glint: 0.95,
-    cloudLight: '#ffe3b8', cloudShadow: '#8a70c4', cloudRim: '#ffc978', cloudRimPower: 1.05,
-    windowEmissive: 0.90, lampIntensity: 1.4, beamOpacity: 0.32, bulbIntensity: 2.9,
-    fogTint: '#ffc79a'
+    skyTop: '#2563c8', skyMid: '#7fb6ff', skyHorizon: '#ffb978', skyBottom: '#ffe0b0', skyStops: [0.80, 0.94, 1.03],
+    sunUv: [0.70, 0.64], sunGlow: '#ffb978', sunDisc: '#ffe9c6', stars: 0.0,
+    sunColor: '#ffbf74', sunIntensity: 3.15, sunDir: [10, 9.3, 8],
+    hemiSky: '#9fe0ff', hemiGround: '#a493e0', hemiIntensity: 1.62, ambient: 0.18,
+    fillColor: '#b7c7ff', fillIntensity: 1.02,
+    exposure: 1.02, bloomStrength: 0.20, bloomRadius: 0.46, bloomThreshold: 0.82,
+    waterDeep: '#13699e', waterShallow: '#18bfc6', waterGlint: '#ffe6a8', waterFoam: '#fff3e2', glint: 0.92,
+    cloudLight: '#ffddb5', cloudShadow: '#9a84d8', cloudRim: '#ffba72', cloudRimPower: 2.1, cloudRimStrength: 0.82,
+    windowColor: '#ffe0b0', windowEmissiveColor: '#ffad55', windowEmissive: 1.35,
+    lampColor: '#ffd9a0', lampEmissiveColor: '#ff9f45', lampEmissive: 1.85,
+    bulbColor: '#ffe4b0', bulbEmissiveColor: '#ffad4f', bulbIntensity: 2.4,
+    lampIntensity: 1.6, beamOpacity: 0.38, glassEmissive: 1.15, beamColor: '#ffc36b',
+    fogTint: '#ffd4bf', fogNear: 24, fogFar: 118
   },
   day: {
     label: '晴昼',
-    skyTop: '#0a58e6', skyMid: '#39b4ff', skyHorizon: '#c9f3ff', skyBottom: '#fffaf0',
-    sunUv: [0.88, 0.84], sunGlow: '#fff7dc', sunDisc: '#ffffff', stars: 0.0,
-    sunColor: '#fff4dc', sunIntensity: 3.35, sunDir: [8, 17, 8],
-    hemiSky: '#a6d6ff', hemiGround: '#86a9b2', hemiIntensity: 1.16, ambient: 0.14,
-    fillColor: '#c4e6ff', fillIntensity: 0.40,
-    exposure: 0.98, bloomStrength: 0.16, bloomRadius: 0.38, bloomThreshold: 0.90,
-    waterDeep: '#0668ad', waterShallow: '#17d6cc', waterGlint: '#ffffff', waterFoam: '#ffffff', glint: 0.9,
-    cloudLight: '#ffffff', cloudShadow: '#9fc2ea', cloudRim: '#fff2d2', cloudRimPower: 0.70,
-    windowEmissive: 0.06, lampIntensity: 0.16, beamOpacity: 0.07, bulbIntensity: 0.7,
-    fogTint: '#d8f2ff'
+    skyTop: '#2d8cff', skyMid: '#7fd1ff', skyHorizon: '#bfeeff', skyBottom: '#eaf8ff', skyStops: [0.18, 0.44, 0.86],
+    sunUv: [0.80, 0.80], sunGlow: '#fff7dc', sunDisc: '#ffffff', stars: 0.0,
+    sunColor: '#fff1d6', sunIntensity: 3.35, sunDir: [8, 17, 8],
+    hemiSky: '#b5e4ff', hemiGround: '#8ab6bd', hemiIntensity: 1.22, ambient: 0.15,
+    fillColor: '#c4e6ff', fillIntensity: 0.45,
+    exposure: 0.99, bloomStrength: 0.14, bloomRadius: 0.40, bloomThreshold: 0.90,
+    waterDeep: '#0b72b0', waterShallow: '#1fd4cf', waterGlint: '#f2fbff', waterFoam: '#ffffff', glint: 0.9,
+    cloudLight: '#ffffff', cloudShadow: '#b3d8ff', cloudRim: '#fff7e8', cloudRimPower: 2.4, cloudRimStrength: 0.25,
+    windowColor: '#a9dcff', windowEmissiveColor: '#ffd39a', windowEmissive: 0,
+    lampColor: '#bfd6de', lampEmissiveColor: '#ffd18c', lampEmissive: 0,
+    bulbColor: '#c4dfec', bulbEmissiveColor: '#ffd18c', bulbIntensity: 0,
+    lampIntensity: 0, beamOpacity: 0, glassEmissive: 0, beamColor: '#ffd27a',
+    fogTint: '#d8f1ff', fogNear: 28, fogFar: 135
   },
   night: {
     label: '夜景',
-    skyTop: '#030722', skyMid: '#0a1c5a', skyHorizon: '#2c4da6', skyBottom: '#16265a',
+    skyTop: '#030722', skyMid: '#0a1c5a', skyHorizon: '#2c4da6', skyBottom: '#16265a', skyStops: [0.22, 0.52, 0.94],
     sunUv: [0.88, 0.72], sunGlow: '#8fa8ff', sunDisc: '#eef3ff', stars: 1.0,
     sunColor: '#a8bcff', sunIntensity: 1.45, sunDir: [8, 13, 7],
     hemiSky: '#5468c8', hemiGround: '#2e355f', hemiIntensity: 1.30, ambient: 0.14,
     fillColor: '#7f93e8', fillIntensity: 0.50,
-    exposure: 1.06, bloomStrength: 0.22, bloomRadius: 0.50, bloomThreshold: 0.78,
+    exposure: 1.06, bloomStrength: 0.22, bloomRadius: 0.50, bloomThreshold: 0.82,
     waterDeep: '#051a45', waterShallow: '#0d5f8c', waterGlint: '#ffe6b0', waterFoam: '#cfe2ff', glint: 0.8,
-    cloudLight: '#93a4e6', cloudShadow: '#1d2b62', cloudRim: '#9db8ff', cloudRimPower: 1.15,
-    windowEmissive: 3.4, lampIntensity: 6.5, beamOpacity: 0.92, bulbIntensity: 7.0,
-    fogTint: '#1c2a58'
+    cloudLight: '#5658a8', cloudShadow: '#1a2052', cloudRim: '#d69a7e', cloudRimPower: 2.8, cloudRimStrength: 0.22,
+    windowColor: '#ffe5b8', windowEmissiveColor: '#ffc15c', windowEmissive: 3.4,
+    lampColor: '#ffe6b5', lampEmissiveColor: '#ffb14e', lampEmissive: 5.4,
+    bulbColor: '#ffe9bd', bulbEmissiveColor: '#ffc15c', bulbIntensity: 6.8,
+    lampIntensity: 6.5, beamOpacity: 0.92, glassEmissive: 2.8, beamColor: '#ffcf75',
+    fogTint: '#1c2a58', fogNear: 24, fogFar: 112
   }
 };
 
@@ -142,14 +151,20 @@ TEX.smoke.wrapS = TEX.smoke.wrapT = THREE.ClampToEdgeWrapping;
 /* ============================================================
  * 共用自发光材质（由色板驱动）
  * ============================================================ */
-export const windowMat = new THREE.MeshStandardMaterial({ color: '#ffe4a8', emissive: '#ffc35a', emissiveIntensity: 0.62, roughness: 0.3, metalness: 0.05 });
-export const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#ffd27a', emissiveIntensity: 2.2, roughness: 0.25 });
-export const lampMat = new THREE.MeshStandardMaterial({ color: '#fff1c4', emissive: '#ffd070', emissiveIntensity: 1.6, roughness: 0.3 });
+export const windowMat = new THREE.MeshStandardMaterial({ color: '#ffe0b0', emissive: '#ffad55', emissiveIntensity: 1.35, roughness: 0.3, metalness: 0.05 });
+export const bulbMat = new THREE.MeshStandardMaterial({ color: '#ffe4b0', emissive: '#ffad4f', emissiveIntensity: 2.04, roughness: 0.25 });
+export const lampMat = new THREE.MeshStandardMaterial({ color: '#ffd9a0', emissive: '#ff9f45', emissiveIntensity: 1.85, roughness: 0.3 });
 
 export function applySharedEmissives(p) {
-  windowMat.emissiveIntensity = p.windowEmissive;
-  lampMat.emissiveIntensity = Math.max(0.25, p.windowEmissive * 2.4);
-  bulbMat.emissiveIntensity = p.bulbIntensity * 0.85;
+  if (p.windowColor) windowMat.color.set(p.windowColor);
+  if (p.windowEmissiveColor) windowMat.emissive.set(p.windowEmissiveColor);
+  windowMat.emissiveIntensity = p.windowEmissive ?? 0;
+  if (p.lampColor) lampMat.color.set(p.lampColor);
+  if (p.lampEmissiveColor) lampMat.emissive.set(p.lampEmissiveColor);
+  lampMat.emissiveIntensity = p.lampEmissive ?? 0;
+  if (p.bulbColor) bulbMat.color.set(p.bulbColor);
+  if (p.bulbEmissiveColor) bulbMat.emissive.set(p.bulbEmissiveColor);
+  bulbMat.emissiveIntensity = (p.bulbIntensity ?? 0) * 0.85;
 }
 
 /* ============================================================
@@ -175,15 +190,21 @@ export function applyPaletteToMaterial(material, p) {
     material.uniforms.uShadow.value.set(p.cloudShadow);
     material.uniforms.uRim.value.set(p.cloudRim);
     material.uniforms.uRimPower.value = p.cloudRimPower;
+    if (material.uniforms.uWarm) material.uniforms.uWarm.value = (p.cloudRimStrength ?? 1) * (material.userData.cloudWarm ?? 1);
   } else if (role === 'lighthouse-bulb') {
-    material.emissiveIntensity = p.bulbIntensity;
+    if (p.bulbColor) material.color.set(p.bulbColor);
+    if (p.bulbEmissiveColor) material.emissive.set(p.bulbEmissiveColor);
+    material.emissiveIntensity = p.bulbIntensity ?? 0;
   } else if (role === 'lighthouse-glass') {
-    material.emissiveIntensity = 1.6 + p.windowEmissive * 0.6;
+    if (p.windowColor) material.color.set(p.windowColor);
+    if (p.beamColor) material.emissive.set(p.beamColor);
+    material.emissiveIntensity = p.glassEmissive ?? 0;
   } else if (role === 'lighthouse-beam' && material.uniforms) {
+    if (material.uniforms.uColor && p.beamColor) material.uniforms.uColor.value.set(p.beamColor);
     material.uniforms.uOpacity.value = p.beamOpacity;
   } else if (role === 'lighthouse-halo') {
-    material.opacity = 0.12 + p.beamOpacity * 0.55;
-    material.color.set(p.bulbIntensity > 3 ? '#fff0bd' : '#ffe9b0');
+    material.opacity = (p.beamOpacity ?? 0) * 0.55;
+    if (p.beamColor) material.color.set(p.beamColor);
   } else {
     return false;
   }
