@@ -7,69 +7,13 @@
 
 ## 1. 保护主分支
 
-- **禁止直接在 `main` 分支上修改代码。**
-- `main` 只接受经过验收的合并；任何提交、格式化、临时调试都不要落在 `main` 上。
-- 开始任务前先确认当前分支：
-
-```bash
-git branch --show-current        # 必须是 feat/<任务名>，不能是 main
-git status --short               # 确认没有把无关文件带进本次提交
-```
-
-- 如果当前在 `main`，先切分支再动手（见下一节）。
+本项目为单人开发，日常统一在 `main` 分支修改；每完成一个可运行阶段并验证无报错后，提交一次 commit 作为存档。除非用户明确要求，否则不要新建分支或 worktree。 *验证：* 下次给 Flash 派小任务时，看它不再自动新建 `feat/...` 分支或额外文件夹。
 
 ---
 
-## 2. 分支与工作树隔离
+## 2. 单文件职责边界
 
-### 2.1 每个独立精修任务一个分支
-
-每次独立任务（例如只修灯塔、只修海面、只修角色）都必须：
-
-1. 先同步最新的 `main`；
-2. 从最新 `main` 切出 `feat/<任务名>` 分支；
-3. 只在该分支内提交。
-
-```bash
-git fetch origin
-git switch main
-git pull --ff-only origin main
-git switch -c feat/lighthouse-polish main
-```
-
-分支命名使用小写短横线，建议：`feat/lighthouse-polish`、`feat/harbor-water`、`feat/characters-idle`、`fix/roof-seam`。
-
-### 2.2 多窗口并行必须使用 `git worktree`
-
-多个 AI 窗口同时工作时，**不要共享同一个工作目录**，使用 `git worktree add` 为每个任务分配独立目录，避免互相覆盖未提交改动：
-
-```bash
-# 在项目根目录执行：为任务创建独立工作树
-git worktree add ../AmberCove-lighthouse -b feat/lighthouse-polish main
-
-# 其他窗口在各自目录中工作
-cd ../AmberCove-lighthouse
-
-# 查看当前所有工作树
-git worktree list
-```
-
-规则：
-
-- 一个工作树只服务一个任务 / 一个分支，不混用。
-- 不同任务不共享未提交文件；公共文件改动必须先汇报确认（见第 3 节）。
-- 合并回 `main` 并确认无残留后，清理临时分支与工作树：
-
-```bash
-git worktree remove ../AmberCove-lighthouse
-git branch -d feat/lighthouse-polish
-```
-
----
-
-## 3. 单文件职责边界
-
-### 3.1 只改本任务对应的资产文件
+### 2.1 只改本任务对应的资产文件
 
 默认只允许修改本次任务对应的 `js/assets/*.js`：
 
@@ -83,7 +27,7 @@ git branch -d feat/lighthouse-polish
 
 跨模块任务（如“灯塔 + 夜间光效”）可以修改多个文件，但必须事先在任务说明中写明范围。
 
-### 3.2 共享文件改动必须先汇报确认
+### 2.2 共享文件改动必须先汇报确认
 
 以下文件被多个模块与页面共同依赖，**未先汇报并得到确认前不得修改**：
 
@@ -103,7 +47,7 @@ git branch -d feat/lighthouse-polish
 
 确认后再改，并在汇报中单独列出共享文件变更，方便合并时优先处理冲突。
 
-### 3.3 不改公开契约
+### 2.3 不改公开契约
 
 - 不改变 `ASSET_CATALOG` 条目已有字段语义：`{ id, name, category, builder, hasAnimation, defaultFacing, notes }`。
 - 不改变 builder 返回结构：`{ group, update?(dt, elapsed), placementOffset?, placementRot?, ... }`。
@@ -112,7 +56,7 @@ git branch -d feat/lighthouse-polish
 
 ---
 
-## 4. 精修前先读规范
+## 3. 精修前先读规范
 
 - 所有模型修改前必须阅读并遵守 `STYLE_SPEC.md`。
 - 涉及坐标、朝向、屋顶偏移、材质、光效、验收截图时，以 `STYLE_SPEC.md` 为准。
@@ -120,7 +64,7 @@ git branch -d feat/lighthouse-polish
 
 ---
 
-## 5. 固定验收流程
+## 4. 固定验收流程
 
 任务完成前，逐项确认并在汇报中给结果：
 
@@ -138,17 +82,11 @@ git branch -d feat/lighthouse-polish
 4. **提交与汇报**：
    - 提交前 `git diff --stat` 确认仅包含本任务范围内的文件。
    - 汇报内容至少包含：改动清单（文件 + 要点）、验收结果（lab / 主岛 / 三档光照如适用）、遗留问题或未做项、共享文件变更（如有）。
-5. **合并与清理**：
-   - 汇报并确认后再合并回 `main`（优先使用可读的合并提交或快进合并，保持历史清晰）。
-   - 合并后删除已完成分支与临时 worktree，不留临时目录。
-   - 合并冲突优先由对应任务窗口解决自己范围内的 `js/assets/*.js`；共享文件冲突需在汇报中单独处理。
 
 ---
 
-## 6. 禁止事项速查
+## 5. 禁止事项速查
 
-- ❌ 直接在 `main` 上改代码或提交。
-- ❌ 多窗口共用同一个工作目录。
 - ❌ 顺手改动 `js/palette.js`、`js/registry.js`、`js/helpers.js` 等共享文件而不提前确认。
 - ❌ 修改其他任务负责的 `js/assets/*.js`。
 - ❌ 引入 npm、打包器、外部 2K 大贴图或 PBR 摄影风资源。
