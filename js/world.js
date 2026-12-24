@@ -23,9 +23,10 @@ export const WORLD_CONFIG = {
     { name:'boathouse',    type:'boathouse', pos:P(0.1,0.55,-0.15), rot:0, args:{w:3.25,h:1.65,d:2.4} },
     { name:'fish-stall-blue', type:'fish-stall', pos:P(-5.45,0.55,0.72), rot:0.03, args:{stripeA:'#2b7ce0',stripeB:'#fffaf0',sign:'fish',w:1.75,d:1.15} },
     { name:'fish-stall-red',  type:'fish-stall', pos:P(-3.55,0.55,0.96), rot:-0.02, args:{stripeA:'#e8523f',stripeB:'#fffaf0',sign:'fish',w:1.75,d:1.15} },
-    { name:'ice-cream-cart',  type:'ice-cream', pos:P(-1.72,0.55,-0.18), rot:-0.2, args:{} },
+    { name:'ice-cream-cart',  type:'ice-cream', pos:P(-5.35,0.71,2.80), rot:-0.15, args:{} },
     { name:'stone-ramp',   type:'ramp', pos:P(0,0,0), rot:0, args:{} },
-    { name:'stone-stairs', type:'stairs', pos:P(3.55,0.55,0.72), rot:0, args:{steps:7,rise:0.2929,run:0.34,width:1.42} },
+    // 下端起于木栈道顶面 deckY=0.72，7×0.27143 + 0.055(踏面收边) = 1.955 → 顶级踏面 y=2.675，与上层石板路一致
+    { name:'stone-stairs', type:'stairs', pos:P(3.55,0.72,0.98), rot:0, args:{steps:7,rise:0.27143,run:0.34,width:1.42} },
     { name:'wood-dock',    type:'wood-dock', pos:P(0,0,0), rot:0, args:{} },
     { name:'crane',        type:'crane', pos:P(4.72,0.72,1.6), rot:0, args:{armYaw:-0.32,armPitch:0.58,armLen:4.0,scale:1.15} }
   ],
@@ -56,7 +57,7 @@ export const WORLD_CONFIG = {
     { name:'rowboat-3', type:'rowboat', pos:P(-0.35,0.26,3.95), rot:0.25, args:{color:'#d39a58'} }
   ],
   vehicles: [
-    { name:'yellow-truck', type:'truck', pos:P(-4.35,2.6,-4.42), rot:0.02, args:{color:'#ffcc29'} },
+    { name:'yellow-truck', type:'truck', pos:P(-4.35,2.6725,-4.42), rot:0.02, args:{color:'#ffcc29'} },
     { name:'sailboat', type:'sailboat', pos:P(2.75,0.24,5.85), rot:0, args:{path:{center:[2.95,5.92],radius:[2.0,1.06],speed:0.3,phase:0.4}} },
     { name:'tugboat', type:'tugboat', pos:P(7.6,0.24,4.7), rot:0, args:{path:{center:[7.72,4.78],radius:[1.26,1.68],speed:-0.24,phase:2.2}} },
     { name:'gull-1', type:'gull', pos:P(0,9.8,0.8), rot:0, args:{center:[-3.5,9.8,0.8],radius:2.6,speed:0.34,phase:0.2,bob:0.3} },
@@ -64,14 +65,19 @@ export const WORLD_CONFIG = {
     { name:'gull-3', type:'gull', pos:P(0,9.7,4.8), rot:0, args:{center:[8.8,9.7,4.8],radius:2.0,speed:0.36,phase:4.3,bob:0.28} }
   ],
   skyClouds: [
-    { pos:P(-14.6,5.0,-6.2), scale:1.95, seed:11, warm:1.0 },
-    { pos:P(-10.2,5.4,-9.4), scale:1.55, seed:23, warm:0.9 },
-    { pos:P(2.4,7.4,-12.6), scale:1.65, seed:37, warm:0.98 },
-    { pos:P(10.8,5.8,-10.4), scale:1.85, seed:41, warm:0.95 },
-    { pos:P(16.8,3.6,-7.4), scale:1.45, seed:53, warm:0.9 },
-    { pos:P(-18.6,3.4,-6.8), scale:1.6, seed:67, warm:0.85 }
+    { pos:P(18.0, 11.0, -6.0), scale:1.65, seed:11, warm:1.0 },
+    { pos:P(26.0, 10.0, -4.0), scale:1.85, seed:23, warm:0.9 },
+    { pos:P(22.0, 12.5, -10.0), scale:1.7, seed:37, warm:0.98 },
+    { pos:P(20.0, 14.5, -14.0), scale:1.75, seed:41, warm:0.95 },
+    { pos:P(-28.0, 12.0, -4.0), scale:1.75, seed:53, warm:0.9 },
+    { pos:P(-30.0, 10.0, 2.0), scale:1.6, seed:67, warm:0.85 }
   ],
-  characters: [],
+  characters: [
+    { id:'walrus-captain', name:'walrus-captain', pos:P(0.55, 0.72, 2.95), rot:0.12, args:{} },
+    { id:'penguin-clerk', name:'penguin-clerk', pos:P(-2.55, 0.72, 2.55), rot:0.08, args:{} },
+    { id:'otter-dockworker', name:'otter-dockworker', pos:P(5.75, 0.72, 1.60), rot:0.15, args:{} },
+    { id:'pelican-postman', name:'pelican-postman', pos:P(0.55, 2.6725, -3.55), rot:-0.25, args:{} }
+  ],
   characterSlots: [
     { id:'dock-captain', pos:P(-3.1,0.55,2.15), rot:0.2 },
     { id:'stall-keeper-blue', pos:P(-5.45,0.55,1.72), rot:0 },

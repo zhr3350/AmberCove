@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PALETTES, TEX, windowMat, bulbMat, lampMat, mat, applySharedEmissives } from './palette.js';
 import { box, cyl, sph, grp, mark, roundedRectShape, polyShape } from './helpers.js';
 import { WORLD_CONFIG } from './world.js';
-import { findCatalogItemBySceneType } from './registry.js';
+import { findCatalogItemBySceneType, getCatalogItem } from './registry.js';
 
 /* ============================================================
  * 1. RENDERER / CAMERA / LIGHTS / SKY
@@ -251,9 +251,14 @@ function buildPlaza() {
   groundStrip(g, -8.72, -2.55, -7.35, -1.45, 1.42, 0.07, pathMat, top + 0.07, 'ramp-top-landing');
   const laneMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#d6cec1', roughness: 0.88 });
   laneMat.map.repeat.set(2.2, 0.6); laneMat.map.needsUpdate = true;
-  groundStrip(g, 2.2, -3.65, 3.55, -1.25, 1.42, 0.075, laneMat, top + 0.075, 'stair-landing');
-  groundStrip(g, 3.55, -1.25, 4.4, -2.9, 1.22, 0.07, laneMat, top + 0.07, 'lighthouse-path-a');
-  groundStrip(g, 4.4, -2.9, 5.25, -4.25, 1.18, 0.07, laneMat, top + 0.068, 'lighthouse-path-b');
+  // 楼梯顶部平台：顶面 2.674（顶级踏面 2.675 下方 1mm 防共面），承接楼梯与斜铺石砖
+  const padMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#d8d0c2', roughness: 0.88 });
+  padMat.map.repeat.set(1.2, 0.85); padMat.map.needsUpdate = true;
+  box(g, 1.72, 0.075, 1.205, padMat, 3.55, top + 0.0365, -2.02, 'stair-landing-pad');
+  // 斜铺石砖收进平台下方 4mm，不与平台/踏步共面
+  groundStrip(g, 2.2, -3.65, 3.55, -2.25, 1.42, 0.075, laneMat, top + 0.07, 'stair-landing');
+  // 通往灯塔基座边缘的单条石板路（替代原先首尾重叠的 path-a / path-b）
+  groundStrip(g, 3.95, -2.67, 4.81, -3.69, 1.12, 0.07, laneMat, top + 0.068, 'lighthouse-path');
   const curb = mat('#b9ae9d', { roughness: 0.92 });
   box(g, 12.9, 0.16, 0.12, curb, -3.55, top - 0.04, -2.97, 'street-curb');
   const cobbleSlab = (w, d, cx, cz, rx, ry, tint) => {
@@ -405,6 +410,28 @@ function createEntry(entry) {
     local: local.isVector3 ? local.clone() : new THREE.Vector3(local.x, local.y, local.z),
     phase: i * 1.7 + Math.abs(p[0]) * 0.31
   }));
+  return obj;
+}
+
+/* 角色按 catalog id 直接取 builder（角色无 sceneType）；位置按归一化后的中心/落地坐标直接摆放 */
+function createCharacterEntry(entry) {
+  const item = getCatalogItem(entry.id);
+  if (!item || typeof item.builder !== 'function') { console.warn(`[HarborTown] 未注册的角色: ${entry.id}`); return null; }
+  const asset = item.builder(entry.args || {}, entry);
+  if (!asset || !asset.group) return null;
+  const obj = asset.group;
+  obj.name = entry.name || entry.id;
+  obj.userData.pickName = obj.name;
+  obj.userData.configType = 'character';
+  obj.userData.asset = asset;
+  const p = entry.pos || [0, 0, 0], rot = entry.rot || 0;
+  obj.position.set(p[0], p[1], p[2]);
+  obj.rotation.y = rot;
+  obj.userData.baseY = p[1];
+  obj.userData.phase = Math.abs(p[0]) * 1.3 + p[2];
+  world.add(obj);
+  pickables.push(obj);
+  if (asset.update && !asset.worldDriven) actors.push({ type: 'local', asset });
   return obj;
 }
 
@@ -814,6 +841,7 @@ function buildWorld() {
   buildQuay();
   initWater();
   ['buildings', 'props', 'vehicles'].forEach(key => WORLD_CONFIG[key].forEach(entry => createEntry(entry)));
+  (WORLD_CONFIG.characters || []).forEach(entry => createCharacterEntry(entry));
   buildClouds();
   initParticlePools();
 }

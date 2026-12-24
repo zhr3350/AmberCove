@@ -120,16 +120,18 @@ export function finalizeAsset(group, update = null, extra = {}) {
 /** 人字形瓦片屋顶（带屋脊压条），返回屋顶参数 */
 export function createGableRoof(parent, w, d, rise, color, opts = {}) {
   const over = opts.over ?? 0.26, thick = opts.thick ?? 0.17;
+  // baseY 为墙体山墙起坡点高度（含基座）：屋顶板与屋脊必须以此为基准向上偏移
+  const baseY = opts.baseY ?? 0;
   const roofMat = new THREE.MeshStandardMaterial({ map: TEX.roof.clone(), color, roughness: 0.72, metalness: 0.02 });
   roofMat.map.repeat.set(Math.max(1.2, w / 1.05), Math.max(1.1, d / 1.15));
   roofMat.map.needsUpdate = true;
   const half = w / 2 + over, slope = Math.hypot(half, rise), ang = Math.atan2(rise, half);
-  const left = box(parent, slope + 0.1, thick, d + over * 2, roofMat, -half / 2, rise / 2 + 0.02, 0, 'roof-left');
+  const left = box(parent, slope + 0.1, thick, d + over * 2, roofMat, -half / 2, baseY + rise / 2 + 0.02, 0, 'roof-left');
   left.rotation.z = ang;
-  const right = box(parent, slope + 0.1, thick, d + over * 2, roofMat, half / 2, rise / 2 + 0.02, 0, 'roof-right');
+  const right = box(parent, slope + 0.1, thick, d + over * 2, roofMat, half / 2, baseY + rise / 2 + 0.02, 0, 'roof-right');
   right.rotation.z = -ang;
   const ridgeMat = mat(new THREE.Color(color).multiplyScalar(0.72), { roughness: 0.65 });
-  const ridge = cyl(parent, 0.105, 0.105, d + over * 2 + 0.12, 10, ridgeMat, 0, rise + 0.1, 0, 'ridge-cap');
+  const ridge = cyl(parent, 0.105, 0.105, d + over * 2 + 0.12, 10, ridgeMat, 0, baseY + rise + 0.1, 0, 'ridge-cap');
   ridge.rotation.x = Math.PI / 2;
   return { rise, roofMat, ridgeMat, ang };
 }
@@ -139,12 +141,26 @@ export const addGableRoof = createGableRoof;
 /** 立面窗（含窗框、窗棂、可选百叶窗与花箱） */
 export function addWindow(parent, x, y, z, rotY = 0, opts = {}) {
   const w = opts.w ?? 0.44, h = opts.h ?? 0.52;
+  const recess = !!opts.recess;
   const g = grp(parent); g.name = opts.name || 'window'; g.position.set(x, y, z); g.rotation.y = rotY;
   const trim = mat(opts.trim || '#fff7e8', { roughness: 0.6 });
-  box(g, w + 0.16, h + 0.16, 0.07, trim, 0, 0, 0.02, 'window-frame');
-  box(g, w, h, 0.075, windowMat, 0, 0, 0.055, 'window-glass');
-  box(g, 0.045, h, 0.09, trim, 0, 0, 0.075, 'window-mullion');
-  box(g, w, 0.045, 0.09, trim, 0, 0, 0.075, 'window-mullion');
+  if (recess) {
+    // 内凹窗：四边窗框凸出墙面，玻璃后退到窗框内侧，窗棂与窗台形成 2–3 层前后关系
+    const ft = 0.085, fz = 0.02, fdz = 0.09;
+    box(g, w + 0.12, ft, fdz, trim, 0, h / 2 + ft / 2, fz, 'window-frame');
+    box(g, w + 0.12, ft, fdz, trim, 0, -(h / 2 + ft / 2), fz, 'window-frame');
+    box(g, ft, h, fdz, trim, -(w / 2 + ft / 2), 0, fz, 'window-frame');
+    box(g, ft, h, fdz, trim, w / 2 + ft / 2, 0, fz, 'window-frame');
+    box(g, w, h, 0.06, windowMat, 0, 0, -0.015, 'window-glass');
+    box(g, 0.045, h, 0.07, trim, 0, 0, 0.012, 'window-mullion');
+    box(g, w, 0.045, 0.07, trim, 0, 0, 0.012, 'window-mullion');
+    box(g, w + 0.28, 0.065, 0.18, trim, 0, -(h / 2 + ft + 0.03), 0.04, 'window-sill');
+  } else {
+    box(g, w + 0.16, h + 0.16, 0.07, trim, 0, 0, 0.02, 'window-frame');
+    box(g, w, h, 0.075, windowMat, 0, 0, 0.055, 'window-glass');
+    box(g, 0.045, h, 0.09, trim, 0, 0, 0.075, 'window-mullion');
+    box(g, w, 0.045, 0.09, trim, 0, 0, 0.075, 'window-mullion');
+  }
   if (opts.shutter) {
     const sm = mat(opts.shutter, { roughness: 0.68 });
     box(g, 0.16, h + 0.06, 0.07, sm, -(w / 2 + 0.15), 0, 0.035, 'shutter');
@@ -191,7 +207,7 @@ export function addRopeCoil(parent, x, y, z, r = 0.24, color = '#e0bd86') {
   const m = mat(color, { roughness: 0.95 });
   for (let i = 0; i < 3; i++) {
     const t = new THREE.Mesh(new THREE.TorusGeometry(r - i * 0.045, 0.055, 7, 20), m);
-    t.rotation.x = Math.PI / 2; t.position.set(x, y + i * 0.075, z); mark(t, true, true); parent.add(t);
+    t.rotation.x = Math.PI / 2; t.position.set(x, y + i * 0.075, z); t.name = `rope-coil-${i}`; mark(t, true, true); parent.add(t);
   }
 }
 

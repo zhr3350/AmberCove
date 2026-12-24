@@ -33,7 +33,15 @@ export function buildLamppost(args = {}) {
 export function buildCrateProp(args = {}) {
   const a = { size: 0.62, color: '#cb9a61', trim: '#9f6c3d', ...(args || {}) };
   const g = grp(null, 'crate-root');
-  makeCrate(g, a.size, 0, a.size / 2, 0, 0, a.color, a.trim);
+  const crateG = makeCrate(g, a.size, 0, a.size / 2, 0, 0, a.color, a.trim);
+  // 独立木箱道具：其余 3 个侧面也补斜向加强木条（与 +Z 正面一致，不影响其他资产中的木箱）
+  const s = a.size, trim = mat(a.trim, { roughness: 0.8 });
+  const braceZ = box(crateG, s * 1.08, s * 0.075, s * 0.045, trim, 0, 0, -s * 0.445, 'crate-brace');
+  braceZ.rotation.z = Math.PI / 4;
+  const braceXp = box(crateG, s * 0.045, s * 0.075, s * 1.08, trim, s * 0.445, 0, 0, 'crate-brace');
+  braceXp.rotation.x = Math.PI / 4;
+  const braceXm = box(crateG, s * 0.045, s * 0.075, s * 1.08, trim, -s * 0.445, 0, 0, 'crate-brace');
+  braceXm.rotation.x = -Math.PI / 4;
   const norm = normalizeAsset(g);
   return finalizeAsset(g, null, { placementOffset: norm.placementOffset, placementRot: norm.placementRot });
 }
@@ -86,7 +94,14 @@ export function buildSunUmbrella(args = {}) {
 export function buildBarrelProp(args = {}) {
   const a = { scale: 1, color: '#b77a46', ...(args || {}) };
   const g = grp(null, 'barrel-root');
-  makeBarrel(g, 0, 0, 0, a.scale, a.color);
+  const barrel = makeBarrel(g, 0, 0, 0, a.scale, a.color);
+  // 独立木桶道具：两道木箍收紧贴合桶身外壁（不影响其他资产中的木桶）
+  barrel.traverse(o => {
+    if (o.isMesh && o.name === 'barrel-hoop') {
+      const r = o.position.y < 0.3 ? 0.225 / 0.26 : 0.241 / 0.27;
+      o.scale.set(r, 1, r);
+    }
+  });
   const norm = normalizeAsset(g);
   return finalizeAsset(g, null, { placementOffset: norm.placementOffset, placementRot: norm.placementRot });
 }
@@ -250,10 +265,10 @@ export function buildBush(args = {}) {
   const a = { scale: 1, color: '#3eb565', flowers: '#ff8a8a', ...(args || {}) };
   const g = grp(null, 'bush-root');
   const base = new THREE.Color(a.color || '#3eb565'), s = a.scale || 1, geo = new THREE.IcosahedronGeometry(1, 1);
-  const blobs = [[0,.32,0,.42,1],[-.34,.24,.05,.3,1.08],[.34,.23,.04,.31,1.05],[.05,.22,-.27,.3,1.1]];
+  const blobs = [[0, .32, 0, .44, .96], [-.34, .24, .05, .31, .92], [.34, .23, .04, .32, .94], [.05, .22, -.28, .30, 1.0]];
   blobs.forEach((b, i) => {
     const m = new THREE.Mesh(geo, mat(base.clone().offsetHSL(0, i % 2 ? 0.02 : 0, i % 2 ? -0.04 : 0.03), { roughness: 0.9, flatShading: true }));
-    m.position.set(b[0], b[1], b[2]); m.scale.set(b[3], b[3] * (i ? 0.85 : 1), b[4]); m.castShadow = true; m.receiveShadow = true; m.name = 'bush-blob'; g.add(m);
+    m.position.set(b[0], b[1], b[2]); m.scale.set(b[3], b[3] * (i ? 0.85 : 1), b[3] * b[4]); m.castShadow = true; m.receiveShadow = true; m.name = 'bush-blob'; g.add(m);
   });
   if (a.flowers) {
     for (let i = 0; i < 6; i++) {

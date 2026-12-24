@@ -31,7 +31,7 @@ function createHouseBuilder(variantDefaults) {
     box(g, w, h, d, wall, 0, 0.2 + h / 2, 0, 'stucco-body');
     const roofBase = 0.2 + h;
     const rise = w * 0.35;
-    createGableRoof(g, w, d, rise, a.roof, { over: a.simple ? 0.2 : 0.27 });
+    createGableRoof(g, w, d, rise, a.roof, { over: a.simple ? 0.2 : 0.27, baseY: roofBase });
     const gable = new THREE.Mesh(gableGeo(w * 0.995, rise - 0.04, d * 0.985), wall);
     gable.position.y = roofBase; gable.castShadow = true; gable.receiveShadow = true; gable.name = 'gable-wall'; g.add(gable);
     // 正门
@@ -44,7 +44,7 @@ function createHouseBuilder(variantDefaults) {
     if (a.awning && !a.simple) {
       const aw = grp(g, 'door-awning'); aw.position.set(doorX, 1.39, d / 2 + 0.04);
       const awnMat = mat(a.awning, { roughness: 0.7, side: THREE.DoubleSide });
-      const top = box(aw, 0.98, 0.07, 0.52, awnMat, 0, 0, 0.2); top.rotation.x = 0.42;
+      const top = box(aw, 0.98, 0.07, 0.52, awnMat, 0, 0, 0.2, 'awning-top'); top.rotation.x = 0.42;
       for (let i = 0; i < 4; i++) box(aw, 0.22, 0.14, 0.055, i % 2 ? mat('#fff8e8') : awnMat, -0.37 + i * 0.246, -0.13, 0.43, 'awning-valance');
     }
     // 主立面窗
@@ -62,6 +62,36 @@ function createHouseBuilder(variantDefaults) {
     glass.rotation.x = Math.PI / 2;
     // 侧立面窗
     addWindow(g, w / 2 + 0.03, wy, d * 0.08, Math.PI / 2, { w: 0.4, h: 0.48, shutter: a.shutter, trim: trimColor, flowers: a.flowers, seed: 2, name: 'side-window' });
+    // 背面（-Z）立面：内凹后窗 + 小后门 + 爬藤绿植，保证 360° 完整
+    const zb = -(d / 2 + 0.03);
+    const backWinX = a.simple ? -w * 0.2 : -w * 0.24;
+    const backDoorX = a.simple ? w * 0.22 : w * 0.26;
+    addWindow(g, backWinX, wy, zb, Math.PI, {
+      w: a.simple ? 0.32 : 0.4, h: a.simple ? 0.4 : 0.48,
+      shutter: a.shutter, trim: trimColor, flowers: a.flowers, recess: true,
+      seed: 4, name: 'back-window'
+    });
+    if (!a.simple) {
+      // 后墙高位小气窗（无百叶，避免与后窗/后门重叠）
+      addWindow(g, 0.05, wy + 0.55, zb, Math.PI, {
+        w: 0.26, h: 0.24, trim: trimColor, recess: true, name: 'back-high-window'
+      });
+    }
+    const bdW = a.simple ? 0.42 : 0.46, bdH = a.simple ? 0.72 : 0.82, bdBase = 0.24;
+    const bdMat = mat(a.door || '#2b8a78', { roughness: 0.66 });
+    box(g, bdW + 0.14, bdH + 0.12, 0.09, trim, backDoorX, bdBase + (bdH + 0.12) / 2, zb, 'back-door-frame');
+    box(g, bdW, bdH, 0.1, bdMat, backDoorX, bdBase + 0.06 + bdH / 2, zb - 0.025, 'back-door');
+    box(g, bdW + 0.26, 0.075, 0.14, trim, backDoorX, bdBase + bdH + 0.16, zb, 'back-door-lintel');
+    sph(g, 0.04, mat('#ffd36a', { roughness: 0.3, metalness: 0.45 }), backDoorX - bdW * 0.3, bdBase + 0.06 + bdH * 0.52, zb - 0.085, 'back-door-knob', 8);
+    const backLeaf = mat('#3fa463', { roughness: 0.8 });
+    const vineCount = a.simple ? 3 : 4;
+    for (let i = 0; i < vineCount; i++) {
+      const leaf = sph(g, (a.simple ? 0.11 : 0.13) - i * 0.01, backLeaf, -w / 2 + 0.05, 0.46 + i * 0.28, -(d / 2 + 0.07) - (i % 2) * 0.02, 'back-vine-leaf', 8);
+      leaf.scale.z = 0.6;
+    }
+    if (a.flowers) {
+      for (let i = 0; i < 2; i++) sph(g, 0.05, mat('#ffd85c', { roughness: 0.6 }), -w / 2 + 0.1, 0.62 + i * 0.46, -(d / 2 + 0.14), 'back-vine-flower', 7);
+    }
     // 烟囱
     let anchorOrig = null;
     if (a.chimney) {
@@ -134,7 +164,7 @@ export function buildBoathouse(args = {}) {
   }
   box(g, w + 0.08, 0.12, d + 0.08, cream, 0, 0.24, 0, 'boathouse-base-trim');
   const rise = w * 0.35;
-  createGableRoof(g, w, d, rise, '#2e9c70', { over: 0.32, thick: 0.18 });
+  createGableRoof(g, w, d, rise, '#2e9c70', { over: 0.32, thick: 0.18, baseY: roofBase });
   const gable = new THREE.Mesh(gableGeo(w * 0.995, rise - 0.04, d * 0.985), red);
   gable.position.y = roofBase; gable.castShadow = true; gable.receiveShadow = true; gable.name = 'gable-wall'; g.add(gable);
   const zf = d / 2 + 0.03;
@@ -154,14 +184,14 @@ export function buildBoathouse(args = {}) {
     const brace = box(hinge, doorW * 1.08, 0.07, 0.045, mat('#267c5e'), -side * doorW / 2, 0, 0.062, 'door-brace');
     brace.rotation.z = side * 0.62;
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.02, 6, 12), mat('#ffd36a', { metalness: 0.45, roughness: 0.35 }));
-    handle.position.set(-side * doorW * 0.78, 0, 0.09); handle.castShadow = true; handle.name = 'door-handle'; hinge.add(handle);
+    handle.position.set(-side * doorW * 0.78, 0, 0.09); handle.castShadow = true; handle.receiveShadow = true; handle.name = 'door-handle'; hinge.add(handle);
   }
   const cy = roofBase + rise * 0.38;
   const disc = cyl(g, 0.29, 0.29, 0.08, 20, cream, 0, cy, zf + 0.03, 'gable-disc'); disc.rotation.x = Math.PI / 2;
   const discInner = cyl(g, 0.21, 0.21, 0.09, 20, mat('#2b8b76'), 0, cy, zf + 0.045, 'gable-emblem'); discInner.rotation.x = Math.PI / 2;
   const fishBody = sph(g, 0.085, cream, 0, cy, zf + 0.1, 'emblem-fish', 10); fishBody.scale.set(1.5, 0.7, 0.35);
   const fishTail = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.12, 3), cream);
-  fishTail.rotation.z = -Math.PI / 2; fishTail.scale.z = 0.35; fishTail.position.set(-0.16, cy, zf + 0.1); fishTail.name = 'emblem-fish-tail'; g.add(fishTail);
+  fishTail.rotation.z = -Math.PI / 2; fishTail.scale.z = 0.35; fishTail.position.set(-0.16, cy, zf + 0.1); fishTail.name = 'emblem-fish-tail'; mark(fishTail, true, true); g.add(fishTail);
   addWindow(g, w / 2 + 0.03, 1.08, -0.28, Math.PI / 2, { w: 0.42, h: 0.5, trim: '#fff6e6', name: 'side-window' });
   addWindow(g, w / 2 + 0.03, 1.08, 0.56, Math.PI / 2, { w: 0.42, h: 0.5, trim: '#fff6e6', name: 'side-window' });
   box(g, 0.34, 0.62, 0.34, mat('#3d8a71'), -w * 0.24, roofBase + rise * 0.74, -0.3, 'roof-vent');
@@ -172,6 +202,42 @@ export function buildBoathouse(args = {}) {
   makeBarrel(g, 1.58, 0.04, 1.42, 1.0, '#b77a46');
   makeBarrel(g, 1.98, 0.04, 1.72, 0.78, '#a96e42');
   addRopeCoil(g, -0.9, 0.12, 1.75, 0.22);
+  // 背面（-Z）立面：高位圆形气窗 + 木横梁 + 救生圈 + 晾鱼架，保持 360° 完整
+  const zb = -(d / 2 + 0.03);
+  const beamWood = mat('#8a5a39', { roughness: 0.84 });
+  box(g, w * 0.9, 0.1, 0.08, beamWood, 0, 1.66, zb - 0.035, 'boathouse-back-beam');
+  box(g, w * 0.9, 0.09, 0.08, beamWood, 0, 0.42, zb - 0.035, 'boathouse-back-beam');
+  for (let side = -1; side <= 1; side += 2) {
+    const px = side * 0.85, py = 1.32, pz = -(d / 2 + 0.07);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.055, 8, 22), cream);
+    ring.position.set(px, py, pz); ring.name = 'porthole-ring'; mark(ring, true, true); g.add(ring);
+    const glass = cyl(g, 0.19, 0.19, 0.05, 20, windowMat, px, py, -(d / 2 + 0.045), 'porthole-glass');
+    glass.rotation.x = Math.PI / 2;
+    box(g, 0.036, 0.38, 0.045, cream, px, py, -(d / 2 + 0.0825), 'porthole-mullion');
+    box(g, 0.38, 0.036, 0.045, cream, px, py, -(d / 2 + 0.0825), 'porthole-mullion');
+  }
+  // 救生圈（挂在背墙横梁下）
+  const ringY = 0.98, ringZ = -(d / 2 + 0.12);
+  box(g, 0.035, 0.36, 0.035, mat('#c9b28a', { roughness: 0.9 }), 0, 1.47, ringZ + 0.03, 'life-ring-hanger');
+  const life = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 8, 22), mat('#fff5e4', { roughness: 0.62 }));
+  life.position.set(0, ringY, ringZ); life.name = 'back-life-ring'; mark(life, true, true); g.add(life);
+  for (let i = 0; i < 4; i++) {
+    const seg = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.079, 8, 6, 0.55), mat('#e8523f', { roughness: 0.62 }));
+    seg.position.set(0, ringY, ringZ); seg.rotation.z = i * Math.PI / 2 + 0.35;
+    seg.name = 'back-life-ring-stripe'; mark(seg, true, true); g.add(seg);
+  }
+  // 晾鱼架（右侧背墙）
+  const rackX = 0.86, rackY = 1.0, rackZ = -(d / 2 + 0.1);
+  box(g, 0.52, 0.055, 0.075, beamWood, rackX, rackY, rackZ, 'gear-rack');
+  const fishCols = ['#9fd6e6', '#ffb36b', '#ffe08a'];
+  for (let i = 0; i < 3; i++) {
+    const fx = rackX - 0.18 + i * 0.18, fz = rackZ - 0.055;
+    box(g, 0.02, 0.16, 0.02, mat('#c9b28a', { roughness: 0.9 }), fx, rackY - 0.095, fz, 'gear-fish-rope');
+    const body = sph(g, 0.085, mat(fishCols[i], { roughness: 0.58, metalness: 0.12 }), fx, rackY - 0.24, fz, 'gear-fish', 10);
+    body.scale.set(1.0, 1.5, 0.5);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.09, 4), mat(fishCols[i], { roughness: 0.58 }));
+    tail.position.set(fx, rackY - 0.135, fz); tail.scale.z = 0.4; tail.name = 'gear-fish-tail'; mark(tail, true, true); g.add(tail);
+  }
   const norm = normalizeAsset(g);
   return finalizeAsset(g, null, { placementOffset: norm.placementOffset, placementRot: norm.placementRot });
 }
@@ -295,15 +361,15 @@ export function buildWindmill(args = {}) {
   const mound = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), moundMat);
   mound.scale.y = mh / R; mark(mound, true, true); mound.name = 'grass-mound'; g.add(mound);
   const moundCap = new THREE.Mesh(new THREE.CircleGeometry(R * 0.985, 28), mat('#69c873', { roughness: 0.9 }));
-  moundCap.rotation.x = -Math.PI / 2; moundCap.position.y = mh + 0.006; moundCap.receiveShadow = true; moundCap.name = 'mound-cap'; g.add(moundCap);
+  moundCap.rotation.x = -Math.PI / 2; moundCap.position.y = mh + 0.006; moundCap.receiveShadow = true; moundCap.castShadow = true; moundCap.name = 'mound-cap'; g.add(moundCap);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.8, 0.06, 6, 28), mat('#c9b18e'));
-  ring.rotation.x = Math.PI / 2; ring.position.y = mh * 0.56 + 0.02; ring.scale.z = 0.72; ring.name = 'mound-ring'; g.add(ring);
+  ring.rotation.x = Math.PI / 2; ring.position.y = mh * 0.56 + 0.02; ring.scale.z = 0.72; ring.name = 'mound-ring'; mark(ring, true, true); g.add(ring);
   const baseY = mh + 0.03;
   cyl(g, 0.74, 0.92, 0.5, 16, mat('#cfc3b1', { roughness: 0.92 }), 0, baseY + 0.25, 0, 'windmill-stone-base');
   cyl(g, 0.56, 0.75, a.towerH, 14, mat('#d8ad72', { roughness: 0.82 }), 0, baseY + 0.5 + a.towerH / 2, 0, 'windmill-tower');
   for (let i = 0; i < 4; i++) {
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.62 + i * 0.01, 0.035, 6, 20), mat('#9a6c3f'));
-    band.rotation.x = Math.PI / 2; band.position.y = baseY + 0.72 + i * (a.towerH * 0.22); band.name = 'tower-band'; g.add(band);
+    band.rotation.x = Math.PI / 2; band.position.y = baseY + 0.72 + i * (a.towerH * 0.22); band.name = 'tower-band'; mark(band, true, true); g.add(band);
   }
   const topY = baseY + 0.5 + a.towerH;
   cyl(g, 0.66, 0.66, 0.13, 14, mat('#8e5c38'), 0, topY + 0.05, 0, 'eaves');
@@ -391,7 +457,7 @@ function createFishStallBuilder(variant) {
     const disc = cyl(sign, 0.2, 0.2, 0.07, 18, cream, 0, 0, 0, 'sign-disc'); disc.rotation.x = Math.PI / 2;
     const inner = cyl(sign, 0.145, 0.145, 0.075, 18, mat(a.stripeA), 0, 0, 0.008, 'sign-inner'); inner.rotation.x = Math.PI / 2;
     const sf = sph(sign, 0.06, cream, 0.02, 0, 0.06, 'sign-fish', 8); sf.scale.set(1.6, 0.68, 0.35);
-    const st = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.1, 3), cream); st.rotation.z = Math.PI / 2; st.position.set(-0.11, 0, 0.06); st.name = 'sign-fish-tail'; sign.add(st);
+    const st = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.1, 3), cream); st.rotation.z = Math.PI / 2; st.position.set(-0.11, 0, 0.06); st.name = 'sign-fish-tail'; mark(st, true, true); sign.add(st);
     makeCrate(g, 0.44, -w / 2 + 0.22, 0.11, 0.56, 0.15, '#c9965d');
     for (let k = 0; k < 4; k++) sph(g, 0.075, mat(k % 2 ? '#ffd34e' : '#ff884d'), -w / 2 + 0.22 + (k - 1.5) * 0.1, 0.36, 0.56 + (k % 2 ? 0.04 : -0.04), 'crate-produce', 8);
     const norm = normalizeAsset(g);
@@ -466,9 +532,19 @@ export function buildStairs(args = {}) {
     box(g, w + (i % 2 ? 0.04 : 0), top, d, i % 2 ? tread : riser, 0, top / 2, z, `stair-step-${i}`);
     box(g, w + 0.05, 0.07, run + 0.06, i % 2 ? tread : mat('#e1d8ca', { roughness: 0.86 }), 0, top + 0.02, z, `stair-nosing-${i}`);
   }
-  const totalRise = steps * rise, totalRun = steps * run, slopeLen = Math.hypot(totalRise, totalRun), ang = Math.atan2(totalRise, totalRun);
+  const totalRise = steps * rise, totalRun = steps * run, ang = Math.atan2(totalRise, totalRun);
+  // 斜梁（侧板）沿坡度精确裁剪：底端落地、顶端收在顶层踏步上方，避免斜梁穿出地面/顶部形成黑柱，也避免拉高整体包围盒
+  const stThick = 0.34, stHalf = stThick / 2;
+  const stSin = Math.sin(ang), stCos = Math.cos(ang);
+  const stepOver = 0.035, stOverFront = 0.08, stOverBack = 0.04;
+  const stSpanZ = totalRun + stepOver + stOverFront + stOverBack;
+  const stHalfLen = ((stSpanZ / 2) - stHalf * stSin) / stCos;
+  const stLen = stHalfLen * 2;
+  const stY = stHalfLen * stSin + stHalf * stCos;
+  const stZ = -(totalRun + stOverBack - stOverFront) / 2;
+  const stringerMat = mat('#cbbda9', { roughness: 0.94, metalness: 0.0 });
   for (let side = -1; side <= 1; side += 2) {
-    const cheek = box(g, 0.2, 0.34, slopeLen + 0.2, trim, side * (w / 2 + 0.12), totalRise / 2 - 0.1, -totalRun / 2, 'stair-stringer');
+    const cheek = box(g, 0.2, stThick, stLen, stringerMat, side * (w / 2 + 0.12), stY, stZ, side < 0 ? 'stair-stringer-left' : 'stair-stringer-right');
     cheek.rotation.x = ang;
     const railPts = [];
     for (let i = 0; i <= 3; i++) {
@@ -480,6 +556,11 @@ export function buildStairs(args = {}) {
     }
     for (let i = 0; i < railPts.length - 1; i++) addBeam(g, railPts[i], railPts[i + 1], 0.055, mat('#d9ccb7'), 'stair-handrail');
   }
+  // 底部石材地基与最底级踢脚板：统一落到 y=0，消除底部悬空一截
+  const foundationMat = mat('#bfb19d', { roughness: 0.94, metalness: 0.0 });
+  const foundD = totalRun + 0.12;
+  box(g, w + 0.5, 0.14, foundD, foundationMat, 0, 0.07, -foundD / 2, 'stairs-foundation');
+  box(g, w + 0.1, 0.11, 0.05, mat('#b0a28e', { roughness: 0.93 }), 0, 0.055, 0.045, 'stair-kick-plate');
   const potMat = mat('#d18a5c', { roughness: 0.85 });
   for (let side = -1; side <= 1; side += 2) {
     cyl(g, 0.18, 0.13, 0.28, 10, potMat, side * (w / 2 + 0.34), 0.14, 0.16, 'stair-pot');
@@ -517,7 +598,7 @@ export function buildWoodDock(args = {}) {
     cyl(g, 0.125, 0.14, 1.18, 10, pileMat, x, 0.36, z, `dock-pile-${i}`);
     cyl(g, 0.155, 0.155, 0.075, 10, capMat, x, 0.98, z, `dock-pile-cap-${i}`);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.028, 6, 12), mat('#e0ccb0'));
-    ring.rotation.x = Math.PI / 2; ring.position.set(x, 0.76, z); ring.name = 'dock-pile-ring'; g.add(ring);
+    ring.rotation.x = Math.PI / 2; ring.position.set(x, 0.76, z); ring.name = 'dock-pile-ring'; mark(ring, true, true); g.add(ring);
   });
   addBeam(g, new THREE.Vector3(-6.72,0.36,3.74), new THREE.Vector3(2.6,0.36,3.74), 0.085, pileMat, 'dock-tie-beam');
   addBeam(g, new THREE.Vector3(2.95,0.36,3.02), new THREE.Vector3(6.74,0.36,3.02), 0.085, pileMat, 'dock-tie-beam');
@@ -535,10 +616,10 @@ export function buildWoodDock(args = {}) {
     for (let k = 0; k < 3; k++) box(ramp, 0.70, 0.05, 0.055, beamMat, 0, 0.06, -0.4 + k * 0.4, 'gangway-cleat');
   }
   const life = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.075, 8, 20), mat('#fff5e4', { roughness: 0.6 }));
-  life.position.set(1.78, 1.0, 1.12); life.rotation.y = 0.08; life.castShadow = true; life.name = 'life-ring'; g.add(life);
+  life.position.set(1.78, 1.0, 1.12); life.rotation.y = 0.08; life.castShadow = true; life.receiveShadow = true; life.name = 'life-ring'; g.add(life);
   for (let i = 0; i < 4; i++) {
     const seg = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.079, 8, 5, 0.5), mat('#e8523f', { roughness: 0.6 }));
-    seg.position.copy(life.position); seg.rotation.y = life.rotation.y; seg.rotation.z = i * Math.PI / 2 + 0.3; seg.name = 'life-ring-stripe'; g.add(seg);
+    seg.position.copy(life.position); seg.rotation.y = life.rotation.y; seg.rotation.z = i * Math.PI / 2 + 0.3; seg.name = 'life-ring-stripe'; mark(seg, true, true); g.add(seg);
   }
   const norm = normalizeAsset(g);
   return finalizeAsset(g, null, { placementOffset: norm.placementOffset, placementRot: norm.placementRot });

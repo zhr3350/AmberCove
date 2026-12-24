@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mat } from '../palette.js';
-import { grp, box, cyl, sph, normalizeAsset, finalizeAsset } from '../helpers.js';
+import { grp, box, cyl, sph, mark, normalizeAsset, finalizeAsset } from '../helpers.js';
 
 /* ============================================================
  * 角色类资产工厂（原创低多边形小动物镇民）
@@ -179,22 +179,29 @@ export function buildOtterDockworker(args = {}) {
   const body = grp(g, 'otter-body');
   const torso = sph(body, 0.4, brown, 0, 0.56, 0, 'torso', 20); torso.scale.set(0.95, 1.18, 0.86);
   const belly = sph(body, 0.3, cream, 0, 0.53, 0.16, 'belly', 16); belly.scale.set(0.82, 1.08, 0.58);
-  // 橙色救生衣
-  box(body, 0.2, 0.44, 0.07, vest, -0.2, 0.61, 0.3, 'life-vest-left');
-  box(body, 0.2, 0.44, 0.07, vest, 0.2, 0.61, 0.3, 'life-vest-right');
-  box(body, 0.66, 0.44, 0.14, vest, 0, 0.61, -0.28, 'life-vest-back');
-  for (const side of [-1, 1]) box(body, 0.2, 0.06, 0.075, vestDark, side * 0.2, 0.43, 0.305, 'vest-strap');
+  // 橙色救生衣：贴合圆润躯干的弧形背心（背/侧用弧形壳，前襟为圆角软垫）
+  const vestShell = new THREE.Mesh(new THREE.SphereGeometry(0.42, 22, 14, Math.PI / 2 + 0.42, Math.PI * 2 - 0.84, 0.72, 1.28), vest);
+  vestShell.position.set(0, 0.59, 0.01); vestShell.scale.set(0.97, 1.14, 0.9);
+  vestShell.name = 'life-vest-shell'; mark(vestShell, true, true); body.add(vestShell);
+  for (const side of [-1, 1]) {
+    const panel = sph(body, 0.17, vest, side * 0.2, 0.62, 0.28, side < 0 ? 'life-vest-front-left' : 'life-vest-front-right', 14);
+    panel.scale.set(0.66, 1.34, 0.34); panel.rotation.y = side * 0.42;
+  }
+  const waistStrap = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.024, 6, 24), vestDark);
+  waistStrap.rotation.x = Math.PI / 2; waistStrap.position.set(0, 0.44, 0); waistStrap.scale.set(0.96, 0.88, 1);
+  waistStrap.name = 'vest-strap'; mark(waistStrap, true, true); body.add(waistStrap);
+  box(body, 0.085, 0.075, 0.035, vestDark, 0, 0.44, 0.345, 'vest-buckle');
   // 手臂
   const armL = grp(body, 'arm-left'); armL.position.set(-0.4, 0.8, 0.06);
   const armR = grp(body, 'arm-right'); armR.position.set(0.4, 0.8, 0.06);
   const al = sph(armL, 0.13, brown, -0.04, -0.18, 0, 'arm-shell', 12); al.scale.set(0.68, 1.45, 0.8);
   const ar = sph(armR, 0.13, brown, 0.04, -0.18, 0, 'arm-shell', 12); ar.scale.set(0.68, 1.45, 0.8);
   armL.rotation.z = -0.32; armR.rotation.z = 0.32;
-  // 手里的缆绳圈
-  const coil = grp(armR, 'dock-rope'); coil.position.set(0.12, -0.42, 0.1); coil.rotation.y = Math.PI / 2;
+  // 手里的缆绳圈（收拢贴合手部）
+  const coil = grp(armR, 'dock-rope'); coil.position.set(0.06, -0.39, 0.05); coil.rotation.y = Math.PI / 2;
   for (let i = 0; i < 3; i++) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(0.15 - i * 0.025, 0.032, 6, 18), rope);
-    t.rotation.x = Math.PI / 2; t.position.y = i * 0.04; t.castShadow = true; t.name = 'rope-loop'; coil.add(t);
+    const t = new THREE.Mesh(new THREE.TorusGeometry(0.13 - i * 0.022, 0.03, 6, 18), rope);
+    t.rotation.x = Math.PI / 2; t.position.y = i * 0.038; t.castShadow = true; t.receiveShadow = true; t.name = 'rope-loop'; coil.add(t);
   }
   // 头
   const head = grp(body, 'otter-head'); head.position.set(0, 1.06, 0.04);
@@ -266,8 +273,11 @@ export function buildPelicanPostman(args = {}) {
   sph(bag, 0.035, gold, 0, 0.06, 0.1, 'satchel-buckle', 8);
   const letter = box(bag, 0.2, 0.14, 0.02, paper, -0.02, 0.2, 0.02, 'letter'); letter.rotation.z = 0.2;
   box(bag, 0.05, 0.05, 0.022, mat('#e8523f'), -0.05, 0.2, 0.032, 'letter-seal');
-  const strap = box(body, 0.075, 0.95, 0.05, leather, 0.0, 0.72, 0.32, 'mail-strap'); strap.rotation.z = -0.72;
-  const strapBack = box(body, 0.075, 0.95, 0.05, leather, 0.0, 0.72, -0.32, 'mail-strap'); strapBack.rotation.z = -0.72;
+  // 斜挎包带：贴合躯干轮廓的环形体，避免直角硬刺出
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.428, 0.028, 8, 40), leather);
+  strap.rotation.x = Math.PI / 2; strap.scale.set(1, 0.89, 1);
+  const strapG = grp(body, 'mail-strap-wrap'); strapG.position.set(0, 0.62, 0); strapG.rotation.z = -0.85;
+  strap.name = 'mail-strap'; mark(strap, true, true); strapG.add(strap);
   // 头
   const head = grp(body, 'pelican-head'); head.position.set(0, 1.2, 0.04);
   sph(head, 0.25, white, 0, 0.05, 0, 'head', 18);
