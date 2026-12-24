@@ -8,7 +8,7 @@ import { findCatalogItemBySceneType, getCatalogItem } from './registry.js';
 /* ============================================================
  * 1. RENDERER / CAMERA / LIGHTS / SKY
  * ============================================================ */
-let scene, camera, renderer, controls, composer = null, bloomPass = null, postReady = false;
+let scene, camera, renderer, controls;
 let skyMat, waterMat, cloudMats = [];
 let sunLight, hemiLight, ambientLight, fillLight = null, lighthouseRefs = null;
 let gridHelper, axesHelper;
@@ -733,7 +733,7 @@ function updateActors(dt, time) {
 /* ============================================================
  * 5. TIME OF DAY / LIGHTING / POST-PROCESSING
  * ============================================================ */
-const tuning = { bloom: null, exposure: null, sunAngle: 0, glint: null };
+const tuning = { exposure: null, sunAngle: 0, glint: null };
 const sliderEls = {};
 const COLOR_KEYS = ['skyTop', 'skyMid', 'skyHorizon', 'skyBottom', 'sunGlow', 'sunDisc', 'sunColor', 'hemiSky', 'hemiGround', 'fillColor', 'waterDeep', 'waterShallow', 'waterGlint', 'waterFoam', 'cloudLight', 'cloudShadow', 'cloudRim', 'windowColor', 'windowEmissiveColor', 'lampColor', 'lampEmissiveColor', 'bulbColor', 'bulbEmissiveColor', 'beamColor', 'fogTint'];
 const NUM_KEYS = ['sunIntensity', 'hemiIntensity', 'ambient', 'fillIntensity', 'exposure', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'glint', 'windowEmissive', 'lampEmissive', 'lampIntensity', 'beamOpacity', 'bulbIntensity', 'glassEmissive', 'cloudRimPower', 'cloudRimStrength', 'stars', 'fogNear', 'fogFar'];
@@ -830,11 +830,6 @@ function applyPaletteState(st) {
     L.halo.material.color.copy(st.beamColor);
     L.baseOpacity = st.beamOpacity;
   }
-  if (bloomPass) {
-    bloomPass.strength = tuning.bloom ?? st.bloomStrength;
-    bloomPass.threshold = st.bloomThreshold;
-    bloomPass.radius = st.bloomRadius;
-  }
   renderer.toneMappingExposure = tuning.exposure ?? st.exposure;
   if (scene.fog) {
     scene.fog.color.copy(st.fogTint);
@@ -865,7 +860,7 @@ function setTimeOfDay(name, opts = {}) {
   const p = PALETTES[name];
   if (!p) { console.warn(`[HarborTown] 未知色板: ${name}`); return false; }
   currentPalette = name;
-  tuning.bloom = null; tuning.exposure = null; tuning.glint = null; tuning.sunAngle = 0;
+  tuning.exposure = null; tuning.glint = null; tuning.sunAngle = 0;
   if (opts.immediate) {
     paletteState = makePaletteState(p);
     paletteFrom = null; paletteTo = null; paletteT = 1;
@@ -900,59 +895,17 @@ function updateAutoCycle(dt) {
   }
 }
 
-async function initPostProcessing() {
-  try {
-    const gl = renderer.getContext();
-    const halfFloatColorBuffer = !!(gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
-    if (!renderer.capabilities.isWebGL2 || !halfFloatColorBuffer) {
-      console.warn('[HarborTown] HalfFloat 帧缓冲不可用，已自动降级为普通 renderer.render。');
-      composer = null; bloomPass = null; postReady = false;
-      return;
-    }
-    const mods = await Promise.all([
-      import('three/addons/postprocessing/EffectComposer.js'),
-      import('three/addons/postprocessing/RenderPass.js'),
-      import('three/addons/postprocessing/UnrealBloomPass.js'),
-      import('three/addons/postprocessing/OutputPass.js')
-    ]);
-    const { EffectComposer } = mods[0], { RenderPass } = mods[1], { UnrealBloomPass } = mods[2], { OutputPass } = mods[3];
-    const pr = Math.min(window.devicePixelRatio, 2);
-    const renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-      type: THREE.HalfFloatType, format: THREE.RGBAFormat,
-      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
-      depthBuffer: true, stencilBuffer: false
-    });
-    renderTarget.texture.name = 'HarborTown.Composer';
-    composer = new EffectComposer(renderer, renderTarget);
-    if (composer.setPixelRatio) composer.setPixelRatio(pr);
-    composer.setSize(window.innerWidth, window.innerHeight);
-    composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.20, 0.46, 0.82);
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
-    postReady = true;
-  } catch (err) {
-    console.warn('[HarborTown] 后处理模块加载失败，已自动降级为普通 renderer.render：', err);
-    composer = null; bloomPass = null; postReady = false;
-  }
-}
-
 function onResize() {
   const w = window.innerWidth, h = window.innerHeight, pr = Math.min(window.devicePixelRatio, 2);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
   updateCameraFrustum();
-  if (composer) {
-    if (composer.setPixelRatio) composer.setPixelRatio(pr);
-    composer.setSize(w, h);
-  }
 }
 
 /* ============================================================
  * 6. UI / DEBUG PANEL / PICKING
  * ============================================================ */
 const debugUI = { open: false, selected: null, sliderDefs: [
-  { key: 'bloom', label: '泛光强度', min: 0, max: 1, step: 0.01, digits: 2 },
   { key: 'exposure', label: '曝光度', min: 0.6, max: 1.8, step: 0.01, digits: 2 },
   { key: 'sunAngle', label: '太阳角度', min: -60, max: 60, step: 1, unit: '°', digits: 0 },
   { key: 'glint', label: '水面波光', min: 0, max: 2, step: 0.02, digits: 2 }
@@ -977,7 +930,6 @@ function formatSliderValue(def, v) {
 function currentSliderValues() {
   const p = PALETTES[currentPalette];
   return {
-    bloom: tuning.bloom ?? p.bloomStrength,
     exposure: tuning.exposure ?? p.exposure,
     sunAngle: tuning.sunAngle,
     glint: tuning.glint ?? p.glint
@@ -985,7 +937,6 @@ function currentSliderValues() {
 }
 
 function syncDebugSliders() {
-  if (!sliderEls.bloom) return;
   const vals = currentSliderValues();
   debugUI.sliderDefs.forEach(def => {
     sliderEls[def.key].input.value = vals[def.key];
@@ -1018,7 +969,7 @@ function initUI() {
   document.getElementById('gridToggle').addEventListener('change', e => { gridHelper.visible = e.target.checked; });
   document.getElementById('axesToggle').addEventListener('change', e => { axesHelper.visible = e.target.checked; });
   document.getElementById('resetSliders').addEventListener('click', () => {
-    tuning.bloom = null; tuning.exposure = null; tuning.glint = null; tuning.sunAngle = 0;
+    tuning.exposure = null; tuning.glint = null; tuning.sunAngle = 0;
     applyTuning(); syncDebugSliders();
   });
   document.getElementById('clearPick').addEventListener('click', () => { debugUI.selected = null; updatePickInfo(); });
@@ -1150,8 +1101,7 @@ function buildWorld() {
 }
 
 function renderFrame() {
-  if (postReady && composer) composer.render();
-  else renderer.render(scene, camera);
+  renderer.render(scene, camera);
 }
 
 function tick(now) {
@@ -1242,7 +1192,6 @@ async function boot() {
     buildWorld();
     initUI();
     setupPicking();
-    await initPostProcessing();
     setTimeOfDay('sunset', { immediate: true });
     onResize();
     window.addEventListener('resize', onResize);
