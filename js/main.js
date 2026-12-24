@@ -22,7 +22,8 @@ const stage = document.getElementById('stage');
 const view = { height: 24.0, width: 27.4, target: new THREE.Vector3(0.1, 1.2, 0.55), pos: new THREE.Vector3(18.2, 19.1, 25.2) };
 
 function initRenderer() {
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.autoClear = true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
@@ -34,7 +35,7 @@ function initRenderer() {
 
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(PALETTES.sunset.fogTint, PALETTES.sunset.fogNear, PALETTES.sunset.fogFar);
-  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 300);
   camera.position.copy(view.pos);
   updateCameraFrustum();
   camera.lookAt(view.target);
@@ -82,7 +83,9 @@ function initSky() {
     vertexShader: `
       varying vec3 vDir;
       void main() {
-        vDir = normalize(position);
+        vec3 dir = position;
+        float dirLen = sqrt(max(dot(dir, dir), 0.0));
+        vDir = dirLen > 1e-5 ? dir / max(dirLen, 1e-4) : vec3(0.0, 1.0, 0.0);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
@@ -93,7 +96,7 @@ function initSky() {
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
-        vec2 uv = gl_FragCoord.xy / uResolution;
+        vec2 uv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
         float v = uv.y;
         float hStop = clamp(uSkyStops.x, 0.06, 1.10);
         float mStop = clamp(uSkyStops.y, hStop + 0.02, 1.12);
@@ -103,8 +106,8 @@ function initSky() {
         col = mix(col, uTop, smoothstep(mStop * 0.86, tStop, v));
         float band = sin(uv.x * 5.0 + uv.y * 8.0 + uTime * 0.03) * 0.012;
         col += band * vec3(1.0, 0.85, 0.7);
-        vec2 sd = (uv - uSunUv) * vec2(uResolution.x / uResolution.y, 1.0);
-        float dist = length(sd);
+        vec2 sd = (uv - uSunUv) * vec2(max(uResolution.x, 1.0) / max(uResolution.y, 1.0), 1.0);
+        float dist = sqrt(max(dot(sd, sd), 0.0));
         float glow = exp(-dist * 4.6) * 0.34 + exp(-dist * 12.0) * 0.2;
         col += uSunGlow * glow * 0.5;
         float disc = 1.0 - smoothstep(0.036, 0.046, dist);
@@ -114,11 +117,13 @@ function initSky() {
           vec2 cell = floor(uv * vec2(92.0, 62.0));
           float rnd = hash(cell);
           vec2 f = fract(uv * vec2(92.0, 62.0)) - 0.5;
-          float star = step(0.988, rnd) * smoothstep(0.18, 0.02, length(f));
+          float star = step(0.988, rnd) * (1.0 - smoothstep(0.02, 0.18, sqrt(max(dot(f, f), 0.0))));
           star *= 0.55 + 0.45 * sin(uTime * 1.6 + rnd * 80.0);
           col += vec3(0.85, 0.92, 1.0) * star * uStars * (1.0 - smoothstep(0.3, 0.72, v)) * 1.8;
         }
         col += (hash(gl_FragCoord.xy + fract(uTime) * 7.0) - 0.5) / 180.0;
+        if (!(col.r == col.r && col.g == col.g && col.b == col.b)) col = vec3(0.0);
+        col = clamp(col, vec3(0.0), vec3(10.0));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -127,7 +132,9 @@ function initSky() {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 20), skyMat);
   sky.name = 'sky-dome';
   sky.frustumCulled = false;
-  sky.renderOrder = -100;
+  sky.renderOrder = -1000;
+  sky.castShadow = false;
+  sky.receiveShadow = false;
   scene.add(sky);
 }
 
@@ -196,6 +203,8 @@ function groundStrip(parent, ax, az, bx, bz, width, height, material, topY, name
   const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
   const m = box(parent, len, height, width, material, (ax + bx) / 2, topY - height / 2, (az + bz) / 2, name);
   m.rotation.y = -Math.atan2(dz, dx);
+  m.castShadow = false;
+  m.receiveShadow = true;
   return m;
 }
 
@@ -238,9 +247,9 @@ function buildUpperPlateau() {
   const shape = polyShape(I.plateau);
   const rock = extrudeUp(shape, 1.92, top - 0.62, [mat('#8e7d6b'), mat('#9c8a77', { roughness: 0.96 })]);
   rock.name = 'cliff-rock'; rock.castShadow = true; g.add(rock);
-  const earth = extrudeUp(shape, 0.36, top - 0.27, [mat('#6c4f3d'), mat('#6c4f3d', { roughness: 0.95 })]);
+  const earth = extrudeUp(shape, 0.35, top - 0.27, [mat('#6c4f3d'), mat('#6c4f3d', { roughness: 0.95 })]);
   earth.name = 'cliff-earth'; earth.castShadow = true; g.add(earth);
-  const grass = extrudeUp(shape, 0.29, top + 0.005, [mat('#61bf68', { roughness: 0.9 }), mat('#3e9d5c', { roughness: 0.9 })]);
+  const grass = extrudeUp(shape, 0.275, top + 0.005, [mat('#61bf68', { roughness: 0.9 }), mat('#3e9d5c', { roughness: 0.9 })]);
   grass.name = 'cliff-grass-cap'; grass.castShadow = true; g.add(grass);
 
   const rocks = [
@@ -259,31 +268,36 @@ function buildPlaza() {
   const g = grp(world, 'upper-plaza');
   const streetMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#dcd4c7', roughness: 0.86 });
   streetMat.map.repeat.set(5.2, 1.0); streetMat.map.needsUpdate = true;
-  box(g, 12.9, 0.075, 2.15, streetMat, -3.55, top + 0.035, -4.07, 'cobble-street');
+  const street = box(g, 12.9, 0.075, 2.15, streetMat, -3.55, top + 0.035, -4.07, 'cobble-street');
+  street.castShadow = false; street.receiveShadow = true;
   const pathMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#d8cfc0', roughness: 0.88 });
   pathMat.map.repeat.set(2.4, 0.7); pathMat.map.needsUpdate = true;
-  groundStrip(g, -9.55, -4.15, -8.72, -2.55, 1.55, 0.07, pathMat, top + 0.07, 'ramp-approach');
-  groundStrip(g, -8.72, -2.55, -7.35, -1.45, 1.42, 0.07, pathMat, top + 0.07, 'ramp-top-landing');
+  groundStrip(g, -9.55, -4.15, -8.72, -2.55, 1.55, 0.10, pathMat, top + 0.042, 'ramp-approach');
+  groundStrip(g, -8.72, -2.55, -7.35, -1.45, 1.42, 0.10, pathMat, top + 0.042, 'ramp-top-landing');
   const laneMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#d6cec1', roughness: 0.88 });
   laneMat.map.repeat.set(2.2, 0.6); laneMat.map.needsUpdate = true;
   // 楼梯顶部平台：顶面 2.674（顶级踏面 2.675 下方 1mm 防共面），承接楼梯与斜铺石砖
   const padMat = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: '#d8d0c2', roughness: 0.88 });
   padMat.map.repeat.set(1.2, 0.85); padMat.map.needsUpdate = true;
-  box(g, 1.72, 0.075, 1.205, padMat, 3.55, top + 0.0365, -2.02, 'stair-landing-pad');
+  const landingPad = box(g, 1.72, 0.075, 1.205, padMat, 3.55, top + 0.0365, -2.02, 'stair-landing-pad');
+  landingPad.castShadow = false; landingPad.receiveShadow = true;
   // 斜铺石砖收进平台下方 4mm，不与平台/踏步共面
-  groundStrip(g, 2.2, -3.65, 3.55, -2.25, 1.42, 0.075, laneMat, top + 0.07, 'stair-landing');
+  groundStrip(g, 2.2, -3.65, 3.55, -2.25, 1.42, 0.10, laneMat, top + 0.042, 'stair-landing');
   // 通往灯塔基座边缘的单条石板路（替代原先首尾重叠的 path-a / path-b）
-  groundStrip(g, 3.95, -2.67, 4.81, -3.69, 1.12, 0.07, laneMat, top + 0.068, 'lighthouse-path');
+  groundStrip(g, 3.95, -2.67, 4.81, -3.69, 1.12, 0.10, laneMat, top + 0.042, 'lighthouse-path');
   const curb = mat('#b9ae9d', { roughness: 0.92 });
-  box(g, 12.9, 0.16, 0.12, curb, -3.55, top - 0.04, -2.97, 'street-curb');
+  const streetCurb = box(g, 12.9, 0.16, 0.12, curb, -3.55, top - 0.06, -2.97, 'street-curb');
+  streetCurb.castShadow = false; streetCurb.receiveShadow = true;
   const cobbleSlab = (w, d, cx, cz, rx, ry, tint) => {
     const m = new THREE.MeshStandardMaterial({ map: TEX.cobble.clone(), color: tint, roughness: 0.88 });
     m.map.repeat.set(rx, ry); m.map.needsUpdate = true;
-    return box(g, w, 0.075, d, m, cx, top + 0.034, cz, 'plaza-terrace');
+    const slab = box(g, w, 0.10, d, m, cx, top + 0.002, cz, 'plaza-terrace');
+    slab.castShadow = false; slab.receiveShadow = true;
+    return slab;
   };
   cobbleSlab(6.85, 1.36, -0.95, -2.4, 3.1, 0.66, '#dcd2c2');
-  cobbleSlab(1.7, 0.9, -3.35, -1.48, 0.85, 0.46, '#d8cebf');
-  cobbleSlab(1.3, 0.5, -2.0, -1.79, 0.66, 0.3, '#d6ccbd');
+  cobbleSlab(1.70, 0.69, -3.35, -1.375, 0.85, 0.35, '#d8cebf');
+  cobbleSlab(1.15, 0.18, -1.925, -1.63, 0.58, 0.11, '#d6ccbd');
   return g;
 }
 
@@ -331,51 +345,58 @@ function initWater() {
       uniform vec4 uBay;
       uniform vec4 uShore[8];
       varying vec3 vWorld;
+      float safeAtan(float y, float x) {
+        return (abs(x) + abs(y) > 1e-5) ? atan(y, x) : 0.0;
+      }
       void main() {
         vec2 w = vWorld.xz;
-        vec2 p = (w - uBay.xy) / uBay.zw;
-        float d = length(p);
-        float ang = atan(p.y, p.x);
+        vec2 bayRadii = max(abs(uBay.zw), vec2(1e-4));
+        vec2 p = (w - uBay.xy) / bayRadii;
+        float d = sqrt(max(dot(p, p), 0.0));
+        float ang = safeAtan(p.y, p.x);
         float edgeWave = sin(ang * 17.0 + uTime * 0.55) * 0.018 + sin(ang * 9.0 - uTime * 0.36) * 0.024;
         float dm = d + edgeWave;
         float shallow = 1.0 - smoothstep(0.18, 1.04, dm);
-        float shoreLight = smoothstep(1.18, 0.72, dm);
+        float shoreLight = 1.0 - smoothstep(0.72, 1.18, dm);
         vec3 col = mix(uDeep, uShallow, clamp(shallow * 0.94 + shoreLight * 0.08, 0.0, 1.0));
-        col += vec3(0.0, 0.16, 0.18) * pow(shallow, 2.2);
-        col *= 0.84 + 0.16 * smoothstep(1.25, 0.62, d);
+        col += vec3(0.0, 0.16, 0.18) * pow(max(shallow, 0.0001), 2.2);
+        col *= 0.84 + 0.16 * (1.0 - smoothstep(0.62, 1.25, d));
         float rip = sin(dm * 30.0 - uTime * 0.95 + sin(ang * 5.0 + uTime * 0.22) * 2.4);
         col += vec3(0.14, 0.46, 0.44) * (rip * 0.5 + 0.5) * 0.045 * (0.3 + 0.7 * shallow);
         float c1 = sin(w.x * 1.2 + uTime * 0.5 + sin(w.y * 0.9 - uTime * 0.3) * 1.8);
         float c2 = sin(w.y * 1.45 - uTime * 0.42 + sin(w.x * 1.1 + uTime * 0.28) * 1.7);
         float c3 = sin((w.x + w.y) * 1.25 + uTime * 0.35);
-        float caust = pow(clamp((c1 + c2 + c3) * 0.17 + 0.5, 0.0, 1.0), 4.2);
+        float caustBase = clamp((c1 + c2 + c3) * 0.17 + 0.5, 0.0, 1.0);
+        float caust = pow(max(caustBase, 0.0001), 4.2);
         float p1 = w.x * 9.6 + w.y * 3.0 + uTime * 1.55 + sin(w.y * 2.6 + uTime * 0.5) * 2.4;
         float p2 = w.y * 11.0 - w.x * 2.8 - uTime * 1.28 + sin(w.x * 2.9 - uTime * 0.6) * 2.2;
         float p3 = w.x * 6.2 - w.y * 7.4 + uTime * 1.05 + 2.1 + sin(w.y * 3.4 + uTime * 0.4) * 1.8;
         float p4 = w.y * 5.4 + w.x * 8.2 - uTime * 0.9 + sin(w.x * 2.2 - uTime * 0.45) * 1.9;
         float env = smoothstep(0.18, 0.82, sin(w.x * 0.95 + w.y * 0.72 + uTime * 0.24 + 1.4) * 0.5 + 0.5);
-        float spark = pow(max(sin(p1) * sin(p2), 0.0), 24.0) * 1.0 + pow(max(sin(p3) * sin(p4), 0.0), 28.0) * 0.85;
+        float spark = pow(max(sin(p1) * sin(p2), 0.0001), 24.0) * 1.0 + pow(max(sin(p3) * sin(p4), 0.0001), 28.0) * 0.85;
         spark *= 0.3 + 0.7 * env;
-        float region = (0.1 + 0.9 * smoothstep(1.08, 0.25, d)) * (0.35 + 0.65 * shallow);
+        float region = (0.1 + 0.9 * (1.0 - smoothstep(0.25, 1.08, d))) * (0.35 + 0.65 * shallow);
         col += uGlintColor * (caust * 0.09 + spark * 2.85) * uGlint * region;
         float ring = abs(dm - 1.0);
         float scallop = 0.5 + 0.5 * sin(ang * 23.0 + uTime * 0.9);
-        float foam = smoothstep(0.060, 0.006, ring) * (0.34 + 0.44 * scallop);
+        float foam = (1.0 - smoothstep(0.006, 0.060, ring)) * (0.34 + 0.44 * scallop);
         float ring2 = abs(dm - 1.072 - 0.012 * sin(ang * 11.0 - uTime * 0.6));
-        foam += smoothstep(0.034, 0.003, ring2) * 0.26 * (0.45 + 0.55 * scallop);
+        foam += (1.0 - smoothstep(0.003, 0.034, ring2)) * 0.26 * (0.45 + 0.55 * scallop);
         for (int i = 0; i < 8; i++) {
           vec4 s = uShore[i];
           if (s.w > 0.0) {
             vec2 q = w - s.xy;
-            float dd = length(q) - s.z;
-            float aa = atan(q.y, q.x);
+            float dd = sqrt(max(dot(q, q), 0.0)) - s.z;
+            float aa = safeAtan(q.y, q.x);
             float wave = sin(aa * 5.0 + uTime * 1.25) * 0.034;
             float lapping = 0.5 + 0.5 * sin(aa * 9.0 - uTime * 1.1);
-            float f = smoothstep(0.095, 0.012, abs(dd - wave)) * s.w * (0.34 + 0.34 * lapping);
+            float f = (1.0 - smoothstep(0.012, 0.095, abs(dd - wave))) * s.w * (0.34 + 0.34 * lapping);
             foam = max(foam, f);
           }
         }
         col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.68);
+        if (!(col.r == col.r && col.g == col.g && col.b == col.b)) col = vec3(0.0);
+        col = clamp(col, vec3(0.0), vec3(10.0));
         gl_FragColor = vec4(col, 0.90);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -562,7 +583,8 @@ function spawnParticle(kind, pos, cfg) {
   p.startSize = cfg.startSize; p.endSize = cfg.endSize; p.peak = cfg.peak;
   p.vel.copy(cfg.vel); p.grow = cfg.grow ?? 0; p.spin = cfg.spin ?? 0; p.drag = cfg.drag ?? 0; p.fadePow = cfg.fadePow ?? 1;
   p.baseOpacity = cfg.peak;
-  p.sprite.position.copy(pos); p.sprite.visible = true;
+  p.sprite.position.copy(pos);
+  p.sprite.visible = true;
   p.sprite.material.rotation = cfg.rotation ?? Math.random() * Math.PI * 2;
   p.sprite.scale.setScalar(cfg.startSize);
   p.sprite.material.opacity = cfg.peak;
@@ -880,6 +902,13 @@ function updateAutoCycle(dt) {
 
 async function initPostProcessing() {
   try {
+    const gl = renderer.getContext();
+    const halfFloatColorBuffer = !!(gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
+    if (!renderer.capabilities.isWebGL2 || !halfFloatColorBuffer) {
+      console.warn('[HarborTown] HalfFloat 帧缓冲不可用，已自动降级为普通 renderer.render。');
+      composer = null; bloomPass = null; postReady = false;
+      return;
+    }
     const mods = await Promise.all([
       import('three/addons/postprocessing/EffectComposer.js'),
       import('three/addons/postprocessing/RenderPass.js'),
@@ -888,7 +917,13 @@ async function initPostProcessing() {
     ]);
     const { EffectComposer } = mods[0], { RenderPass } = mods[1], { UnrealBloomPass } = mods[2], { OutputPass } = mods[3];
     const pr = Math.min(window.devicePixelRatio, 2);
-    composer = new EffectComposer(renderer);
+    const renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+      type: THREE.HalfFloatType, format: THREE.RGBAFormat,
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+      depthBuffer: true, stencilBuffer: false
+    });
+    renderTarget.texture.name = 'HarborTown.Composer';
+    composer = new EffectComposer(renderer, renderTarget);
     if (composer.setPixelRatio) composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
     composer.addPass(new RenderPass(scene, camera));
@@ -1067,6 +1102,40 @@ function setupPicking() {
 /* ============================================================
  * 7. MAIN LOOP / GLOBAL API / BOOT
  * ============================================================ */
+function hardenShaderMaterials() {
+  const safeNormalizeGLSL = `// HarborTown safeNormalize
+vec2 safeNormalize(vec2 v){ float l2=dot(v,v); return l2>1e-10 ? v*inversesqrt(max(l2,1e-10)) : vec2(1.0,0.0); }
+vec3 safeNormalize(vec3 v){ float l2=dot(v,v); return l2>1e-10 ? v*inversesqrt(max(l2,1e-10)) : vec3(0.0,1.0,0.0); }
+vec4 safeNormalize(vec4 v){ float l2=dot(v,v); return l2>1e-10 ? v*inversesqrt(max(l2,1e-10)) : vec4(0.0,1.0,0.0,0.0); }
+`;
+  const outputGuardGLSL = `if (!(gl_FragColor.r == gl_FragColor.r && gl_FragColor.g == gl_FragColor.g && gl_FragColor.b == gl_FragColor.b)) gl_FragColor.rgb = vec3(0.0);
+gl_FragColor.rgb = clamp(gl_FragColor.rgb, vec3(0.0), vec3(10.0));`;
+  const patchNormalize = src => {
+    if (!src || typeof src !== 'string' || !/\bnormalize\s*\(/.test(src)) return src;
+    const body = src.replace(/\bnormalize\s*\(/g, 'safeNormalize(');
+    return body.includes('// HarborTown safeNormalize') ? body : safeNormalizeGLSL + body;
+  };
+  scene.traverse(obj => {
+    const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+    for (const mat of mats) {
+      if (!mat || !mat.isShaderMaterial || mat.userData.shaderHardened) continue;
+      mat.vertexShader = patchNormalize(mat.vertexShader);
+      let frag = patchNormalize(mat.fragmentShader) || '';
+      if (!frag.includes('clamp(gl_FragColor.rgb')) {
+        if (frag.includes('#include <tonemapping_fragment>')) {
+          frag = frag.replace('#include <tonemapping_fragment>', `${outputGuardGLSL}\n#include <tonemapping_fragment>`);
+        } else {
+          const end = frag.lastIndexOf('}');
+          if (end >= 0) frag = frag.slice(0, end) + `\n${outputGuardGLSL}\n` + frag.slice(end);
+        }
+      }
+      mat.fragmentShader = frag;
+      mat.userData.shaderHardened = true;
+      mat.needsUpdate = true;
+    }
+  });
+}
+
 function buildWorld() {
   buildBaseIsland();
   buildUpperPlateau();
@@ -1077,6 +1146,7 @@ function buildWorld() {
   (WORLD_CONFIG.characters || []).forEach(entry => createCharacterEntry(entry));
   buildClouds();
   initParticlePools();
+  hardenShaderMaterials();
 }
 
 function renderFrame() {
